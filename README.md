@@ -2,14 +2,20 @@
 
 On-demand file previews for Wii and GameCube disc images. The helper reads the disc header, identifies the game and writes a PNG. It exits after each request. No ROM Properties installation, background service or administrator access is required.
 
-**[v0.1.0](CHANGELOG.md)** enables RVZ previews by default. A Bazzite user reported that Dolphin displayed RVZ thumbnails automatically after installation. Raw ISO/GCM previews are experimental and require an explicit opt-in. See the [compatibility matrix](docs/compatibility.md) for console-specific tests and remaining checks.
+**[v0.2.0](CHANGELOG.md#v020--2026-12-22) enables ISO previews by default** and adds WIA, GCZ, WBFS, CISO/WBI and WDF. Choose formats and consoles with [installer options](#choose-previews-at-install-time). See the [compatibility matrix](docs/compatibility.md) for tested layouts, desktop reports and remaining checks.
 
-| Input | Data read for identification | Region |
-|---|---|---|
-| RVZ | Normally 292 bytes, up to 4,168 | Inferred from the game ID and revision, sometimes unknown |
-| Raw Wii ISO or GameCube ISO/GCM | 128-byte prefix and up to four bytes at a fixed offset | Disc field where available, otherwise inferred |
+| Disc image | How the helper finds the game |
+|---|---|
+| RVZ, WIA | Checks both uncompressed headers, normally 292 bytes total |
+| ISO, GCM, RVM, NKit v1 ISO | Reads the raw disc prefix, marker and region when available |
+| GCZ, NKit v1 GCZ | Verifies the first block and inflates it only when compressed, up to 2 MiB |
+| WBFS | Follows the single occupied slot to the mapped disc header in the same file |
+| Nintendo CISO, WBI | Checks the sparse block map and reads the mapped header |
+| WDF v1 and v2 | Reconstructs the first 128 logical bytes from a bounded part of the chunk table |
 
-**Privacy.** Online lookup is enabled by default. When no suitable local or cached artwork exists, GameTDB can see your IP address and the requested game ID, artwork variant and language. The helper sends no ROM payloads, paths, filenames, titles, checksums or keys. Set `online = false` before enabling previews to use only local and cached art.
+Two copies of the same game can reuse the same downloaded image across formats. The helper only needs enough data to identify the disc. It never restores an NKit image, joins split files or converts a game.
+
+**Privacy.** Online lookup is enabled by default. Without a matching local override, the helper may request a preferred image even when a fallback is cached. GameTDB can see your IP address and the requested game ID, artwork variant and language. The helper sends no ROM payloads, paths, filenames, titles, checksums or keys. Set `online = false` before enabling previews to use only local and cached art.
 
 ## Install on KDE Plasma 6
 
@@ -31,11 +37,34 @@ uv pip install --python "$runtime/bin/python" --only-binary=:all: -r requirement
 
 The installer checks PNG support and the installed command. It records the absolute Python path, so keep that environment in place. The interpreter path must be short enough for a Linux shebang and contain no spaces. The checkout can move after installation. Keep your interpreter and Pillow patched, and rerun the installer with that same interpreter to update the program.
 
-1. For a machine already using `application/x-rvz` or `application/x-rvz-image`, **keep the existing MIME definition**. Run `python3 -m tools.check_mime` from the checkout to check the match with synthetic data.
-2. Fully quit and reopen Dolphin. In **Configure Dolphin → Interface → Previews**, enable the entry for the first RVZ MIME type. Its display name can be the MIME description. Hover over the row to check for `alt-rom-thumbnailer.thumbnailer`.
-3. If an enabled ROM Properties previewer claims the same MIME type, disable its preview entry. This can affect its other formats. Leave its package installed. Enable previews in the folder and set the local size limit high enough for your largest disc. Keep remote previews off to avoid staging entire files.
+1. Keep your existing RVZ and disc converter MIME registrations. Run `python3 -m tools.check_mime --all` in the checkout to check which synthetic files match the installed descriptor.
+2. Fully quit and reopen Dolphin. In **Configure Dolphin → Interface → Previews**, enable the entry whose tooltip ends in `alt-rom-thumbnailer.thumbnailer`. Its label usually mentions RVZ and changes if you exclude RVZ.
+3. Enable previews in the folder and set the local size limit above your largest disc. Keep remote previews off to avoid staging entire files. If another provider wins, follow the [guide to disabling competing thumbnailers](docs/dolphin.md#disable-competing-thumbnailers).
 
-Default installation covers RVZ. Run the same installer with `--iso` to opt into raw disc MIME types, including generic ISO images. This can take previews away from another ISO handler. KIO does not try the next plugin when a selected helper rejects a file. Run the installer again without `--iso` to revert.
+**Upgrading from v0.1.0** requires running the new installer once with the same Python environment. It updates the executable and the existing preview entry in place. Your config, artwork, cache, conversion menu and MIME definitions stay in place.
+
+## Choose previews at install time
+
+**ISO is enabled by default.** Run `python3 install.py` for all supported formats. Combine any exclusions you need in one command. For example, to skip ISO and WBFS and use only local or cached art in Dolphin, run the following.
+
+```bash
+python3 install.py --no-iso --no-wbfs --no-online
+```
+
+| Installer option | Effect on Dolphin |
+|---|---|
+| `--no-iso` | Skip raw ISO, GCM, RVM and NKit ISO. Release the generic and compressed ISO registrations. |
+| `--no-generic-iso` | Leave generic and compressed ISO types to other previewers. Keep raw images that Dolphin identifies as Nintendo discs. |
+| `--no-rvz`, `--no-wia`, `--no-wbfs`, `--no-wdf` | Skip the selected format. |
+| `--no-gcz` | Skip GCZ, including NKit GCZ. |
+| `--no-ciso` | Skip Nintendo CISO and WBI and release the generic compressed ISO type. |
+| `--no-nkit` | Skip recognized NKit v1 ISO and GCZ while keeping ordinary ISO and GCZ. |
+| `--no-wii`, `--no-gamecube` | Skip one console across all containers. |
+| `--no-online` or `--offline` | Use local and cached images only. For a persistent offline preference covering manual CLI use too, set `online = false` in the config. |
+
+Each install replaces the previous selection. Repeat exclusions on updates or run `python3 install.py` without flags to restore all formats. Fully restart Dolphin after changes. Run `python3 install.py --help` for the complete list. Older scripts using `--iso` still work.
+
+The installer puts exclusions in Dolphin's preview command. Manual invocations such as `identify` remain available. Some formats share a MIME type, so the helper checks exclusions again after reading the header and before accessing artwork. KIO can give this helper unrelated ISOs and will not try another previewer if it declines a file. Choose `--no-generic-iso` if you want to keep those previews with another handler.
 
 See [Dolphin setup and verification](docs/dolphin.md) for missing MIME definitions, plugin precedence, cache behavior and a desktop test.
 

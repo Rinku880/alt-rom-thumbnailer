@@ -17,7 +17,7 @@ from PIL import Image
 
 import install
 from alt_rom_thumbnailer import __version__
-from tests.fixtures import rvz
+from tests.fixtures import rvz, samples
 
 
 class InstallerTests(unittest.TestCase):
@@ -69,7 +69,12 @@ class InstallerTests(unittest.TestCase):
             )
             self.assertEqual(archive.read("LICENSE"), install.LICENSE.read_bytes())
         entry = self.descriptor()
-        self.assertEqual(entry["MimeType"], "application/x-rvz;application/x-rvz-image;")
+        self.assertTrue(entry["MimeType"].startswith("application/x-rvz;application/x-rvz-image;"))
+        types = entry["MimeType"].rstrip(";").split(";")
+        self.assertEqual(len(types), len(set(types)))
+        for mime in ("x-nintendo-disc-container", "x-wii-rom", "x-gamecube-rom",
+                     "x-gcz-image", "x-wia", "x-wbfs", "x-ciso", "x-wbi", "x-wdf"):
+            self.assertIn(f"application/{mime}", types)
         self.assertEqual(entry["Exec"], f'"{str(self.launcher).replace("%", "%%")}" thumbnail %i %o %s')
 
         args = ['/games/It\'s "a game" $(echo test).rvz', "/tmp/preview file.png", "256"]
@@ -77,14 +82,94 @@ class InstallerTests(unittest.TestCase):
         result = subprocess.run(command, cwd=self.base, capture_output=True, check=True, timeout=10)
         self.assertEqual(json.loads(result.stdout), [1, "thumbnail", *args])
 
-    def test_iso_is_opt_in_and_removable(self):
-        install.configure(iso=True)
+    def run_installer(self, *args, status=0):
+        result = subprocess.run([sys.executable, install.__file__, *args], cwd=self.base,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, status, result.stderr)
+        return result
+
+    def test_iso_default_legacy_flag_opt_out_and_reset(self):
+        self.run_installer()
+        defaults = self.entry.read_bytes()
         types = self.descriptor()["MimeType"].split(";")
-        for mime in ("x-rvz", "x-rvz-image", "x-wii-rom", "x-gamecube-rom", "vnd.efi.iso", "x-cd-image"):
+        for mime in ("x-rvz", "x-rvz-image", "x-wii-rom", "x-gamecube-rom", "vnd.efi.iso",
+                     "x-cd-image", "x-iso9660-image", "x-compressed-iso"):
             self.assertIn(f"application/{mime}", types)
         self.assertNotIn("application/octet-stream", types)
+        self.run_installer("--iso")
+        self.assertEqual(self.entry.read_bytes(), defaults)
+        self.run_installer("--no-iso")
+        entry = self.descriptor()
+        self.assertTrue(set(install.ISO_TYPES).isdisjoint(entry["MimeType"].split(";")))
+        self.assertNotIn("application/x-gcm;", entry["MimeType"])
+        self.assertIn("application/x-wii-rom;", entry["MimeType"])
+        self.assertIn("--no-iso", entry["Exec"])
+        self.run_installer("--no-generic-iso")
+        entry = self.descriptor()
+        self.assertEqual(set(types) - set(entry["MimeType"].split(";")), set(install.ISO_TYPES))
+        self.assertNotIn("--no-iso", entry["Exec"])
+        self.run_installer()
+        self.assertEqual(self.entry.read_bytes(), defaults)
+
+    def test_dedicated_mime_exclusions_and_rvz_only(self):
+        for name, group in install.FORMAT_TYPES.items():
+            with self.subTest(name=name):
+                mime = install.mime_types(frozenset({name}), True)
+                self.assertTrue(set(group).isdisjoint(mime))
+                self.assertIn("application/x-nintendo-disc-container", mime)
+                self.assertIn("application/vnd.efi.iso", mime)
+                self.assertEqual("application/x-compressed-iso" in mime, name != "ciso")
+        self.run_installer("--no-iso", "--no-gcz", "--no-wia", "--no-wbfs", "--no-ciso", "--no-wdf")
+        self.assertEqual(self.descriptor()["MimeType"], "application/x-rvz;application/x-rvz-image;")
+
+    def test_shared_types_survive_console_exclusions(self):
+        for excluded in ("wii", "gamecube"):
+            with self.subTest(excluded=excluded):
+                mime = install.mime_types(frozenset({excluded}), False)
+                self.assertIn("application/x-wii-rom", mime)
+                self.assertIn("application/x-gamecube-rom", mime)
+                self.assertNotIn(f"application/x-{excluded}-iso-image", mime)
+
+    def test_conflicting_or_empty_selections_leave_install_untouched(self):
         install.configure()
-        self.assertNotIn("iso", self.descriptor()["MimeType"])
+        before = (self.launcher.read_bytes(), self.entry.read_bytes())
+        for options, status in (
+            (("--no-wii", "--no-gamecube"), 1),
+            (("--no-iso", "--no-rvz", "--no-gcz", "--no-wia", "--no-wbfs", "--no-ciso", "--no-wdf"), 1),
+            (("--uninstall", "--no-rvz"), 2),
+            (("--iso", "--no-iso"), 2),
+            (("--iso", "--no-generic-iso"), 2),
+            (("--no-unknown",), 2),
+        ):
+            with self.subTest(options=options):
+                self.run_installer(*options, status=status)
+                self.assertEqual((self.launcher.read_bytes(), self.entry.read_bytes()), before)
+
+    def test_installed_exclusions_use_headers_even_with_shared_routes(self):
+        self.run_installer("--no-iso", "--no-wii", "--no-ciso", "--no-nkit", "--no-online")
+        command = self.descriptor()["Exec"]
+        self.assertIn("--offline", command)
+        for console in ("wii", "gamecube"):
+            art = self.data / "alt-rom-thumbnailer/artwork" / console / "TSTP01.png"
+            art.parent.mkdir(parents=True)
+            Image.new("RGB", (192, 256), "red").save(art)
+            for suffix, label, data in samples("TSTP01", console):
+                with self.subTest(console=console, suffix=suffix):
+                    source = self.base / "Always misleading.rvz"
+                    source.write_bytes(data)
+                    output = self.base / f"{console}-{suffix}.png"
+                    output.touch(mode=0o600)
+                    preview = self.expand(command, source, output, 96)
+                    result = subprocess.run(preview, cwd=self.base, capture_output=True, text=True, timeout=15)
+                    if console == "wii" or label in ("iso", "ciso", "nkit.iso", "nkit.gcz"):
+                        self.assertEqual(result.returncode, 1)
+                        self.assertIn("Preview disabled by --no-", result.stderr)
+                        self.assertEqual(output.stat().st_size, 0)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        with Image.open(output) as image:
+                            self.assertEqual(image.size, (72, 96))
+                    self.assertEqual(source.read_bytes(), data)
 
     def test_real_installer_default_xdg_and_clean_uninstall(self):
         os.environ.pop("XDG_DATA_HOME")
@@ -130,6 +215,30 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(xml.read_text(), "preexisting conversion tool")
         self.assertTrue(artwork.is_file())
         self.assertTrue(config.is_file())
+
+    def test_installed_preview_for_each_disc_layout_offline(self):
+        subprocess.run([sys.executable, install.__file__], cwd=self.base, capture_output=True,
+                       check=True, timeout=30)
+        command = self.descriptor()["Exec"]
+        config = self.home / ".config/alt-rom-thumbnailer/config.toml"
+        config.parent.mkdir(parents=True)
+        config.write_text("online = false\n")
+        for console, color in (("wii", (200, 0, 0)), ("gamecube", (0, 0, 200))):
+            art = self.data / "alt-rom-thumbnailer/artwork" / console / "TSTP01.png"
+            art.parent.mkdir(parents=True)
+            Image.new("RGB", (192, 256), color).save(art)
+            for suffix, _, data in samples("TSTP01", console):
+                with self.subTest(console=console, suffix=suffix):
+                    game = self.base / f"Test {console}.{suffix}"
+                    game.write_bytes(data)
+                    output = self.base / f"{console}-{suffix}.png"
+                    output.touch(mode=0o600)
+                    preview = self.expand(command, game, output, 128)
+                    subprocess.run(preview, cwd=self.base, capture_output=True, check=True, timeout=15)
+                    self.assertEqual(game.read_bytes(), data)
+                    with Image.open(output) as image:
+                        self.assertEqual(image.size, (96, 128))
+                        self.assertEqual(image.convert("RGB").getpixel((0, 0)), color)
 
     def test_unrelated_or_edited_files_are_preserved(self):
         self.launcher.parent.mkdir(parents=True)
@@ -185,7 +294,7 @@ class InstallerTests(unittest.TestCase):
         before = (self.launcher.read_bytes(), self.entry.read_bytes())
         (self.source / "new.py").write_text("")
         with patch.object(os, "replace", fail_entry(os.replace)), self.assertRaises(PermissionError):
-            install.configure(iso=True)
+            install.configure(generic_iso=False)
         self.assertEqual((self.launcher.read_bytes(), self.entry.read_bytes()), before)
 
     def test_failed_uninstall_restores_entry(self):
@@ -208,7 +317,7 @@ class InstallerTests(unittest.TestCase):
         before = self.launcher.read_bytes()
         with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1)):
             with self.assertRaisesRegex(ValueError, "Pillow"):
-                install.configure(iso=True)
+                install.configure(generic_iso=False)
             self.assertEqual(self.launcher.read_bytes(), before)
             install.configure(uninstall=True)  # Must work even without Pillow.
 
@@ -219,6 +328,6 @@ class InstallerTests(unittest.TestCase):
             install.configure()
         for unsafe in ('/a"b', "/a\nb", "/a\\b"):
             with self.assertRaises(ValueError):
-                install.descriptor_bytes(Path(unsafe), iso=False)
+                install.descriptor_bytes(Path(unsafe))
         self.assertFalse(self.launcher.exists())
         self.assertFalse(self.entry.exists())

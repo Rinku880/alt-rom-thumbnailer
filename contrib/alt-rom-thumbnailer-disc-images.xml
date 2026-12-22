@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <!-- Optional fallback for desktops missing dedicated Nintendo disc types.
+       Let existing converter and system globs win. Leave generic ISOs alone. -->
+  <mime-type type="application/x-nintendo-disc-container">
+    <comment>Nintendo disc image container</comment>
+    <generic-icon name="application-x-cd-image"/>
+    <glob pattern="*.gcm" weight="10"/>
+    <glob pattern="*.rvm" weight="10"/>
+    <glob pattern="*.gcz" weight="10"/>
+    <glob pattern="*.wia" weight="10"/>
+    <glob pattern="*.wbfs" weight="10"/>
+    <glob pattern="*.ciso" weight="10"/>
+    <glob pattern="*.wbi" weight="10"/>
+    <glob pattern="*.wdf" weight="10"/>
+  </mime-type>
+</mime-info>

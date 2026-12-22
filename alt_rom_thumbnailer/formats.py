@@ -1,51 +1,35 @@
 """Read-only, bounded format probes. No filename or extension assumptions."""
 
-import hashlib
 import os
 import stat
-import struct
+from dataclasses import replace
 from pathlib import Path
 
-from . import nintendo
+from . import ciso, gcz, nintendo, wbfs, wdf, wia
 from .identity import Game, InvalidDisc
 
-_RVZ_MAGIC = b"RVZ\x01"
-_FILE_HEADER = struct.Struct(">4sIII20sQQ20s")
-_MIN_DISC_HEADER = 0xD5
-_MAX_DISC_HEADER = 4096  # Normally 0xdc. Bound any forward-compatible extensions.
+_PREFIX_SIZE = 0x48  # Includes the complete WIA/RVZ file header.
+_READERS = {
+    wia.RVZ_MAGIC: wia.identify,
+    wia.WIA_MAGIC: wia.identify,
+    gcz.MAGIC: gcz.identify,
+    wbfs.MAGIC: wbfs.identify,
+    ciso.MAGIC: ciso.identify,
+    wdf.MAGIC[:4]: wdf.identify,
+}
 
 
-def _checksum(data: bytes) -> bytes:
-    # RVZ uses SHA-1 for header corruption checks, not authentication.
-    return hashlib.sha1(data, usedforsecurity=False).digest()
-
-
-def _identify_rvz(fd: int, prefix: bytes, size: int) -> Game:
-    # Dolphin's docs/WiaAndRvz.md defines two contiguous, big-endian headers.
-    _, version, required, length, checksum, iso_size, stored_size, digest = (
-        _FILE_HEADER.unpack(prefix)
+def _raw(fd: int, prefix: bytes, size: int) -> Game:
+    # GCM and ISO are names for the same raw disc layout.
+    rest = os.pread(fd, nintendo.HEADER_SIZE - len(prefix), len(prefix))
+    game = nintendo.parse_header(
+        prefix + rest, "iso", read_region=lambda offset: os.pread(fd, 4, offset)
     )
-    if _checksum(prefix[:0x34]) != digest:
-        raise InvalidDisc("RVZ file header checksum mismatch")
-    if version < 0x00030000 or required > min(version, 0x01000000):
-        raise InvalidDisc("Incompatible RVZ version")
-    if stored_size != size or iso_size < nintendo.HEADER_SIZE:
-        raise InvalidDisc("Inconsistent RVZ size")
-    if not _MIN_DISC_HEADER <= length <= min(_MAX_DISC_HEADER, size - len(prefix)):
-        raise InvalidDisc("Invalid RVZ disc header length")
-
-    disc = os.pread(fd, length, len(prefix))
-    if len(disc) != length or _checksum(disc) != checksum:
-        raise InvalidDisc("Incomplete or corrupt RVZ disc header")
-    disc_type, compression, _, chunk = struct.unpack_from(">IIII", disc)
-    if compression not in (0, 2, 3, 4, 5):
-        raise InvalidDisc("Unsupported RVZ compression")
-    if disc[0xD4] > 7 or _MIN_DISC_HEADER + disc[0xD4] > length:
-        raise InvalidDisc("Invalid RVZ compressor data length")
-    # Power of two >= 32 KiB, or a positive multiple of a 2 MiB Wii group.
-    if chunk < 0x8000 or (chunk & (chunk - 1) and chunk % 0x200000):
-        raise InvalidDisc("Invalid RVZ chunk size")
-    return nintendo.parse_header(disc[0x10:0x90], "rvz", disc_type=disc_type)
+    if size >= nintendo.NKIT_OFFSET + len(nintendo.NKIT_MARKER):
+        marker = os.pread(fd, len(nintendo.NKIT_MARKER), nintendo.NKIT_OFFSET)
+        if marker == nintendo.NKIT_MARKER:
+            return replace(game, format="nkit.iso")
+    return game
 
 
 def identify(path: Path) -> Game:
@@ -56,15 +40,11 @@ def identify(path: Path) -> Game:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             raise InvalidDisc("Expected a regular file")
-        prefix = os.pread(fd, _FILE_HEADER.size, 0)
-        if len(prefix) != _FILE_HEADER.size:
+        prefix = os.pread(fd, _PREFIX_SIZE, 0)
+        # A tiny single-block GCZ can itself be shorter than a WIA header.
+        if len(prefix) < 4 or len(prefix) != min(_PREFIX_SIZE, info.st_size):
             raise InvalidDisc("Truncated file header")
-        if prefix.startswith(_RVZ_MAGIC):
-            return _identify_rvz(fd, prefix, info.st_size)
-
-        rest = os.pread(fd, nintendo.HEADER_SIZE - len(prefix), len(prefix))
-        return nintendo.parse_header(
-            prefix + rest, "iso", read_region=lambda offset: os.pread(fd, 4, offset)
-        )
+        reader = _READERS.get(prefix[:4], _raw)
+        return reader(fd, prefix, info.st_size)
     finally:
         os.close(fd)

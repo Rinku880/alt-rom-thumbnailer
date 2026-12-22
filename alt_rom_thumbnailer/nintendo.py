@@ -5,7 +5,14 @@ from collections.abc import Callable
 from .identity import Game, InvalidDisc, decode_id6, infer_market
 
 HEADER_SIZE = 0x80
+NKIT_OFFSET = 0x200
+NKIT_MARKER = b"NKIT v01"
 _REGIONS = {0: "Japan", 1: "USA", 2: "PAL", 3: "World", 4: "Korea"}
+
+
+def is_nkit(data: bytes) -> bool:
+    """NKit v1 preserves the disc header and adds a marker in the boot area."""
+    return data.startswith(NKIT_MARKER, NKIT_OFFSET)
 
 
 def parse_header(
@@ -29,7 +36,7 @@ def parse_header(
     game_id = decode_id6(header[:6])
     disc_number, revision = header[6:8]
 
-    # The physical region field is outside the uncompressed RVZ prefix.
+    # Some containers expose only the first 128 logical bytes.
     if read_region is not None:
         raw = read_region(0x4E000 if wii else 0x458)
         if len(raw) == 4:
