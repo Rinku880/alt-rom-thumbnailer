@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from alt_rom_thumbnailer.formats import InvalidDisc, identify
 from alt_rom_thumbnailer.identity import Game
-from tests.fixtures import iso, rvz, update_checksums
+from tests.fixtures import gcz, iso, nkit_iso, rvz, update_checksums, wia
 
 
 class DiscTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class DiscTests(unittest.TestCase):
 
     def test_both_consoles_and_formats_without_filename_hints(self):
         for platform in ("wii", "gamecube"):
-            for fixture in (rvz, iso):
+            for fixture in (rvz, wia, iso):
                 with self.subTest(platform=platform, fixture=fixture.__name__):
                     image = fixture("TSTP01", platform, disc_number=1, revision=2)
                     self.assertEqual(
@@ -30,6 +30,18 @@ class DiscTests(unittest.TestCase):
                         Game(platform, fixture.__name__, "TSTP01", "PAL", 1, 2, "id"),
                     )
                     self.assertEqual(self.path.read_bytes(), image)
+
+    def test_raw_disc_aliases_and_nkit_require_the_inner_signature(self):
+        for platform, extension in (("wii", ".rvm"), ("gamecube", ".gcm")):
+            with self.subTest(platform=platform):
+                self.path = self.path.with_suffix(extension)
+                self.assertEqual(self.probe(iso("TSTP01", platform)).format, "iso")
+                nkit = nkit_iso("TSTP01", platform)
+                self.assertEqual(self.probe(nkit), Game(platform, "nkit.iso", "TSTP01", "PAL", 0, 0))
+                self.assertEqual(self.probe(nkit[:-1]).format, "iso")
+                self.assertEqual(self.probe(nkit[:-1] + b"2").format, "iso")
+                with self.assertRaises(InvalidDisc):
+                    self.probe(bytes(128) + nkit[128:])
 
     def test_disc_region_takes_precedence_over_inferred_market(self):
         for platform in ("wii", "gamecube"):
@@ -63,6 +75,14 @@ class DiscTests(unittest.TestCase):
                 with self.subTest(bad_id=bad_id, offset=offset), self.assertRaises(InvalidDisc):
                     self.probe(data)
 
+    def test_tiny_compressed_gcz_can_be_shorter_than_wia_header(self):
+        self.assertEqual(self.probe(gcz(block_size=128)).format, "gcz")
+
+    def test_generic_iso_filesystem_has_no_nintendo_identity(self):
+        self.path = self.path.with_suffix(".iso")
+        with self.assertRaises(InvalidDisc):
+            self.probe(bytes(32768) + b"\x01CD001\x01" + bytes(2041))
+
     def test_extensions_do_not_establish_a_format(self):
         self.path = self.path.with_suffix(".rvz")
         for image in (b"", bytes(0x500), b"WIA\x01" + rvz()[4:], rvz()[:-1], iso()[:-1]):
@@ -77,11 +97,34 @@ class DiscTests(unittest.TestCase):
             with self.assertRaises(InvalidDisc):
                 self.probe(image)
 
-    def test_both_rvz_checksums_are_enforced(self):
-        for offset in (0x34, 0x58):
-            image = bytearray(rvz())
-            image[offset] ^= 1
-            with self.subTest(offset=offset), self.assertRaises(InvalidDisc):
+    def test_both_wia_and_rvz_checksums_are_enforced(self):
+        for fixture in (rvz, wia):
+            for offset in (0x34, 0x58):
+                image = bytearray(fixture())
+                image[offset] ^= 1
+                with self.subTest(fixture=fixture.__name__, offset=offset), self.assertRaises(InvalidDisc):
+                    self.probe(image)
+
+    def test_wia_compression_modes_and_compatible_versions(self):
+        for method in range(5):
+            image = bytearray(wia())
+            struct.pack_into(">II", image, 4, 0x00090000, 0x00080000)
+            struct.pack_into(">III", image, 0x4C, method, 0, 0x600000)
+            update_checksums(image)
+            with self.subTest(method=method):
+                self.assertEqual(self.probe(image).format, "wia")
+
+    def test_wia_rejects_bad_fields_even_with_valid_checksums(self):
+        for offset, value in [
+            (4, 0x00070000), (8, 0x01000001), (0x48, 1),
+            (0x4C, 5), (0x54, 0), (0x54, 0x20000), (0x54, 0x200001),
+        ]:
+            image = bytearray(wia())
+            struct.pack_into(">I", image, offset, value)
+            if offset == 4:
+                struct.pack_into(">I", image, 8, value)
+            update_checksums(image)
+            with self.subTest(offset=offset, value=value), self.assertRaises(InvalidDisc):
                 self.probe(image)
 
     def test_invalid_rvz_fields_even_with_valid_checksums(self):
@@ -117,10 +160,11 @@ class DiscTests(unittest.TestCase):
 
     def test_bounded_reads_of_large_sparse_files(self):
         size = 5 * 1024**3
-        image = bytearray(rvz())
-        struct.pack_into(">Q", image, 0x2C, size)
-        update_checksums(image)
-        for data, budget in ((image, 292), (iso(), 132)):
+        for fixture, budget in ((rvz, 292), (wia, 292), (iso, 140), (nkit_iso, 140)):
+            data = bytearray(fixture())
+            if fixture in (rvz, wia):
+                struct.pack_into(">Q", data, 0x2C, size)
+                update_checksums(data)
             with self.path.open("wb") as stream:
                 stream.write(data)
                 stream.truncate(size)
