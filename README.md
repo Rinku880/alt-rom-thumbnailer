@@ -2,6 +2,8 @@
 
 On-demand file previews for Wii and GameCube disc images. The helper reads the disc header, identifies the game and writes a PNG. It exits after each request. No ROM Properties installation, background service or administrator access is required.
 
+**KDE Dolphin is currently the only supported file manager.** Support for other file managers is [planned](docs/design.md#file-manager-roadmap). You can also [generate thumbnails from the terminal](#use-from-a-terminal) without Dolphin.
+
 **[v0.2.0](CHANGELOG.md#v020--2026-12-22) enables ISO previews by default** and adds WIA, GCZ, WBFS, CISO/WBI and WDF. Choose formats and consoles with [installer options](#choose-previews-at-install-time). See the [compatibility matrix](docs/compatibility.md) for tested layouts, desktop reports and remaining checks.
 
 | Disc image | How the helper finds the game |

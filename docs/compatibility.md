@@ -2,6 +2,10 @@
 
 Version 0.2.0, 22 December 2026. **Tested** means an automated test passed for that layer using generated data. Desktop reports are recorded separately.
 
+## File manager support
+
+Only [KDE Dolphin](dolphin.md) currently has a supported integration for automatic previews. Other file managers are [planned](design.md#file-manager-roadmap) and remain unverified. The [command-line tool](../README.md#use-from-a-terminal) works independently of Dolphin.
+
 ## Console capabilities
 
 | Console | Header identity | Region evidence | Artwork selection tested | Still missing |
