@@ -2,6 +2,8 @@
 
 On-demand file previews for Wii and GameCube disc images. The helper reads the disc header, identifies the game and writes a PNG. It exits after each request. No ROM Properties installation, background service or administrator access is required.
 
+**KDE Dolphin is currently the only supported file manager.** Support for other file managers is [planned](docs/design.md#file-manager-roadmap). You can also [generate thumbnails from the terminal](#use-from-a-terminal) without Dolphin.
+
 **[v0.2.0](CHANGELOG.md#v020--2026-12-22) enables ISO previews by default** and adds WIA, GCZ, WBFS, CISO/WBI and WDF. Choose formats and consoles with [installer options](#choose-previews-at-install-time). See the [compatibility matrix](docs/compatibility.md) for tested layouts, desktop reports and remaining checks.
 
 | Disc image | How the helper finds the game |
@@ -17,16 +19,27 @@ Two copies of the same game can reuse the same downloaded image across formats. 
 
 **Privacy.** Online lookup is enabled by default. Without a matching local override, the helper may request a preferred image even when a fallback is cached. GameTDB can see your IP address and the requested game ID, artwork variant and language. The helper sends no ROM payloads, paths, filenames, titles, checksums or keys. Set `online = false` before enabling previews to use only local and cached art.
 
+## Requirements
+
+| What you want to do | What you need |
+|---|---|
+| Identify discs from the terminal | Linux, Python 3.11 or newer with SQLite and zlib, and a readable local disc image. |
+| Install the helper or generate PNGs | [`Pillow>=11.1,<14`](requirements.txt) with PNG support in the same Python environment. The installer checks that Python can load Pillow in isolated mode (`-I`). |
+| Show automatic previews | KDE Dolphin on the host system with KIO 6.17 or newer. Prefer KIO 6.32+ for filenames containing double quotes. The [Dolphin guide](docs/dolphin.md) covers MIME registration and preview settings. |
+| Download artwork from GameTDB | Internet access over HTTPS. Local PNGs and previously cached artwork work offline. |
+
+Bazzite with KDE Plasma 6 is the primary target. The user-local installation requires no `sudo`, RPM layering or changes to the base system. Git is optional if you download the source archive. The `uv` setup below is optional too.
+
 ## Install on KDE Plasma 6
 
-Target the host Dolphin file manager with KIO 6.17 or newer. Prefer KIO 6.32+ for filenames containing double quotes. Extract the full source archive and open a terminal in its top-level directory, or clone the repository below. The installation uses `~/.local/bin` and the user XDG data directory.
+Extract the full source archive and open a terminal in its top-level directory, or clone the repository below. The installation uses `~/.local/bin` and the user XDG data directory.
 
 ```bash
 git clone https://github.com/Rinku880/alt-rom-thumbnailer.git
 cd alt-rom-thumbnailer
 ```
 
-If `python3 -I -c 'from PIL import Image'` works with a stable Python 3.11+ installation, run `python3 install.py`. Alternatively, keep the interpreter and Pillow in a dedicated directory in your home folder so system image upgrades do not replace them. With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed for your user, run the following once.
+If your Python environment meets the requirements above, run `python3 install.py`. Alternatively, keep the interpreter and Pillow in a dedicated directory in your home folder so system image upgrades do not replace them. With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed for your user, run the following once.
 
 ```bash
 runtime="$HOME/.local/share/alt-rom-thumbnailer/runtime"
@@ -70,7 +83,9 @@ See [Dolphin setup and verification](docs/dolphin.md) for missing MIME definitio
 
 ## Use from a terminal
 
-Choose an existing disc and a new output path. `identify` works offline and prints JSON. A successful `thumbnail` writes a PNG no larger than the requested edge. A missing preview returns a nonzero exit code.
+From the source directory, `python3 -m alt_rom_thumbnailer identify "/path/to/game.rvz"` prints JSON offline without installing Dolphin or Pillow.
+
+After installation, choose an existing disc and a new output path. A successful `thumbnail` writes a PNG no larger than the requested edge. A missing preview returns a nonzero exit code.
 
 ```bash
 app="$HOME/.local/bin/alt-rom-thumbnailer"

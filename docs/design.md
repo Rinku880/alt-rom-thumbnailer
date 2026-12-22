@@ -46,6 +46,10 @@ Our code uses [MIT](../LICENSE). Runtime dependencies are [CPython under the PSF
 2. **Raw ISO/GCM.** Reuse the console parser. Test misleading extensions, a non-game ISO and sparse multi-gigabyte inputs. Include generic ISO registration by default. Offer a separate opt-out for users who rely on another ISO previewer.
 3. **Disc variants and embedded assets.** Verify WIA, WBFS, GCZ, NKit, CISO and WDF against real converter output on Bazzite. Resolve TGC ID collisions and obtain independent fixtures for NASOS, DPF and RPF before adding them. Compare bounded random access libraries for opening.bnr on GameCube. Keep Wii banner handling separate and do not bundle keys. Benchmark startup, I/O and memory before changing runtime or considering any service.
 4. **Cartridges and handhelds.** Add DS/DSi header IDs and icons, then regional database mapping for older platforms and Libretro title screens. Test each byte order, container and artwork path independently.
-5. **Broader coverage.** Work through the [upstream inventory](upstream-coverage.md), then other formats with reliable matches. Add desktop adapters only after testing their sandbox, network access, cache rules and removal on the target system.
+5. **Broader coverage.** Work through the [upstream inventory](upstream-coverage.md), then other formats with reliable matches.
 
 Every milestone updates the [compatibility matrix](compatibility.md). Distinguish synthetic evidence, live services and desktop verification. A successful parser test alone never qualifies an entire console.
+
+### File manager roadmap
+
+Future releases will extend automatic thumbnail previews beyond KDE Dolphin. Each new integration will reuse the existing disc readers, artwork providers and cache. Before listing a file manager as supported, verify user-local installation and removal, thumbnailer discovery, sandbox restrictions, network access and cached previews while offline.
