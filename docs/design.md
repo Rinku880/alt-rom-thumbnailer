@@ -13,6 +13,10 @@ Decision record, 22 December 2026. Target the host installation of KDE Dolphin o
 
 Add a console by registering its probe or parser, supplying identity evidence and adding fixtures. Add a provider by mapping identity to ordered candidate URLs under its own cache namespace. Do not scatter per-console decisions through the cache, network client or installer.
 
+### Installer selection
+
+The installer writes one descriptor with a stable plugin ID. It omits excluded dedicated MIME types, keeps shared routes needed by other formats and passes the selected preview exclusions as fixed arguments. `previews.py` defines the exclusions used by both command parsers and the MIME diagnostic. The thumbnail command checks the parsed platform and container before loading settings or resolving artwork. This catches shared MIME types and misleading extensions. A CLI identification request is independent of the installed selection.
+
 ## Why this stack
 
 | Option | Assessment for the first release |
@@ -39,7 +43,7 @@ Our code uses [MIT](../LICENSE). Runtime dependencies are [CPython under the PSF
 ## Roadmap and acceptance criteria
 
 1. **Wii and GameCube RVZ.** Test integrity errors, short reads, ID inference, local artwork, GameTDB requests, missing covers, offline hits, corrupt images, duplicate requests and removal. Verify the descriptor with synthetic data. Require a real Bazzite Dolphin preview and live HTTPS check before advertising desktop support.
-2. **Raw ISO/GCM.** Reuse the console parser. Test misleading extensions, a non-game ISO and sparse multi-gigabyte inputs. Opt in separately to generic ISO handling because a claimed MIME can displace an existing previewer.
+2. **Raw ISO/GCM.** Reuse the console parser. Test misleading extensions, a non-game ISO and sparse multi-gigabyte inputs. Include generic ISO registration by default. Offer a separate opt-out for users who rely on another ISO previewer.
 3. **Disc variants and embedded assets.** Verify WIA, WBFS, GCZ, NKit, CISO and WDF against real converter output on Bazzite. Resolve TGC ID collisions and obtain independent fixtures for NASOS, DPF and RPF before adding them. Compare bounded random access libraries for opening.bnr on GameCube. Keep Wii banner handling separate and do not bundle keys. Benchmark startup, I/O and memory before changing runtime or considering any service.
 4. **Cartridges and handhelds.** Add DS/DSi header IDs and icons, then regional database mapping for older platforms and Libretro title screens. Test each byte order, container and artwork path independently.
 5. **Broader coverage.** Work through the [upstream inventory](upstream-coverage.md), then other formats with reliable matches. Add desktop adapters only after testing their sandbox, network access, cache rules and removal on the target system.

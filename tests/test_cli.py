@@ -116,6 +116,25 @@ class CliTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
         self.assertFalse(config.cache_dir().exists())
 
+    def test_excluded_previews_stop_before_artwork_settings_or_network(self):
+        for console in ("wii", "gamecube"):
+            for suffix, label, data in samples("TSTP01", console):
+                self.source.write_bytes(data)
+                for name in (console, *label.split(".")):
+                    with self.subTest(console=console, suffix=suffix, name=name):
+                        with patch.object(config.Settings, "load") as settings:
+                            self.invoke("thumbnail", f"--no-{name}", self.source, self.output, 128, status=1)
+                            settings.assert_not_called()
+        self.assertFalse(self.output.exists())
+        self.assertFalse(config.cache_dir().exists())
+        self.fetch.assert_not_called()
+
+    def test_nkit_exclusion_preserves_regular_disc_previews(self):
+        self.source.write_bytes(iso("TSTP01"))
+        self.invoke("thumbnail", "--no-nkit", self.source, self.output, 128)
+        self.assertTrue(self.output.is_file())
+        self.fetch.assert_called_once()
+
     def test_invalid_configuration_and_size_fail_before_network(self):
         self.invoke("thumbnail", self.source, self.output, -1, status=1)
         self.invoke("thumbnail", self.source, self.output, 2049, status=1)

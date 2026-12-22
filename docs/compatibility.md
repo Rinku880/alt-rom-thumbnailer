@@ -16,12 +16,14 @@ A six-character game ID is the current identity. The CLI does not claim a commer
 
 **RVZ on Bazzite.** On 22 December 2026, a user reported that Dolphin displayed RVZ previews automatically after installation, without manual setup. The report did not distinguish Wii from GameCube or identify which previewer and artwork source supplied the images.
 
+**ISO on Bazzite.** A user reported working ISO previews while the installer still offered the opt-in flag. The console, MIME type and selected provider were unspecified. The new default installation still needs a desktop check.
+
 The following results apply to the development branch. **Tested** in a console column means that both identification and PNG rendering passed with generated input. The [v0.1.0 release](../CHANGELOG.md#v010--2026-12-22) only registered RVZ by default.
 
 | Layout or suffix | Wii | GameCube | CLI format | Bazzite preview |
 |---|---|---|---|---|
 | RVZ | Tested | Tested | `rvz` | Reported, console unspecified |
-| Raw ISO | Tested | Tested | `iso` | Pending |
+| Raw ISO | Tested | Tested | `iso` | Reported before the default changed |
 | Raw RVM / GCM | RVM tested | GCM tested | `iso` | Pending |
 | WIA | Tested | Tested | `wia` | Pending |
 | GCZ, stored or zlib block | Tested | Tested | `gcz` | Pending |
@@ -35,7 +37,7 @@ The following results apply to the development branch. **Tested** in a console c
 | TGC, DPF | — | Unimplemented | — | — |
 | RPF, WAD | Unimplemented | — | — | — |
 
-The default installer registers both RVZ names, Nintendo-specific MIME types and `application/x-nintendo-disc-container`. Generic or compressed ISO types require `--iso`. A filename can affect whether Dolphin invokes the helper. Only the bytes in the file establish platform and identity. Header checks cannot prove the rest of the disc is intact or playable.
+The default installer registers both RVZ names, Nintendo-specific MIME types and `application/x-nintendo-disc-container`. Generic and compressed ISO types are also enabled by default. [Installer exclusions](../README.md#choose-previews-at-install-time) apply to the generated Dolphin command. Use `--no-iso` to skip raw layouts or `--no-generic-iso` to release only generic registrations. A filename can affect whether Dolphin invokes the helper. Only the bytes in the file establish platform and identity. Header checks cannot prove the rest of the disc is intact or playable.
 
 ## Read limits and exclusions
 

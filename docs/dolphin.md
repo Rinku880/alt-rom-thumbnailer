@@ -2,6 +2,40 @@
 
 Target the host Dolphin file manager, KDE Frameworks 6.17+ and regular files on local storage. The checks below distinguish a MIME registration problem from a parser, provider or previewer problem.
 
+## Disable competing thumbnailers
+
+If your previews already work, leave the other plugins alone. If you see the wrong cover or the helper works from a terminal but Dolphin shows no image, check which previewers are enabled. These changes apply to your desktop account. No package removal, administrator access or base image changes are needed.
+
+1. Open **☰ → Configure → Configure Dolphin…** or **Settings → Configure Dolphin…** with the menu bar visible. Select **Interface → Previews**. [Dolphin's manual](https://github.com/KDE/dolphin/blob/v26.12.0/doc/index.docbook#L1051-L1059) covers both routes.
+2. Note the currently checked entries so you can restore them. Hover over each candidate to see its plugin filename. **Keep the entry ending in `alt-rom-thumbnailer.thumbnailer` checked.** Its label comes from the first registered MIME type, usually RVZ. Labels vary with language and system MIME data.
+3. Uncheck one competing file previewer at a time using the instructions below. Click **Apply**, then **OK**. Fully quit and reopen Dolphin, enable **Show Previews** in the game folder and check a previously unpreviewed file.
+4. To undo a change, restore the checkboxes you recorded and restart Dolphin. If you want another provider to take over completely, uncheck `alt-rom-thumbnailer.thumbnailer` in the same list. Uninstalling the helper leaves your choices in Dolphin alone.
+
+### ROM Properties on Bazzite
+
+- Uncheck **ROM Properties Page** for files. The [native KF6 plugin](https://github.com/GerbilSoft/rom-properties/blob/e01624b86b6a766012cd9342eade045936782b2e/src/kde/kf6/RomThumbnailCreator.json.in) normally ends in [`RomThumbnailCreator-kf6.so`](https://github.com/GerbilSoft/rom-properties/blob/e01624b86b6a766012cd9342eade045936782b2e/src/kde/kf6/CMakeLists.txt#L165-L199). This disables that provider's file previews for [other platforms too](https://github.com/GerbilSoft/rom-properties/blob/e01624b86b6a766012cd9342eade045936782b2e/xdg/mime.thumbnail.types). The properties tab and conversion service menu are separate.
+- Leave **ROM Properties Page (directory thumbnailer)** checked if you want its folder previews. The [directory plugin](https://github.com/GerbilSoft/rom-properties/blob/e01624b86b6a766012cd9342eade045936782b2e/src/kde/kf6/RomThumbnailCreator-dir.json) handles directories and has a different filename ending in `-dir.so`.
+- Some installations also expose a [GTK helper](https://github.com/GerbilSoft/rom-properties/blob/e01624b86b6a766012cd9342eade045936782b2e/src/gtk/rom-properties.thumbnailer.in). If its tooltip ends in `rom-properties.thumbnailer`, leave that entry unchecked too. Its [display label](https://github.com/GerbilSoft/rom-properties/blob/e01624b86b6a766012cd9342eade045936782b2e/xdg/rom-properties.xml#L1609-L1612) may mention GTK or warn against enabling it on KDE. Compare the full basename carefully with **`alt-rom-thumbnailer.thumbnailer`**.
+
+### Dolphin Retro Thumbnail
+
+If installed, uncheck [**Nintendo GameCube file thumbnailer**](https://github.com/Hinara/dolphin-retro-thumbnail/blob/4e0cfb718c62c67489b8cb3cbfb461b95dc3152a/gcn/gcnthumbnail.json) when GameCube previews conflict. Look for [`gcnthumbnail`](https://github.com/Hinara/dolphin-retro-thumbnail/blob/4e0cfb718c62c67489b8cb3cbfb461b95dc3152a/gcn/CMakeLists.txt) in the tooltip. It claims `application/x-gamecube-rom`. Its Nintendo DS previewer can stay enabled.
+
+### Other standard thumbnailers and generic ISO images
+
+From the checkout, run the following after installing the helper.
+
+```bash
+python3 -m tools.check_mime --conflicts
+```
+
+This read-only check lists other `.thumbnailer` files sharing exact MIME names with your installed entry. It checks user and system XDG directories and gives the first file with each basename precedence. It cannot tell which entries you enabled, see native KDE plugins or detect every MIME inheritance conflict. An empty result can still mean a native plugin is handling your discs.
+
+- Match a listed path to the tooltip under **Interface → Previews**. Uncheck that row only if you want to give up its previews. Avoid deleting files in `/usr/share/thumbnailers` or changing file associations.
+- For example, [dirtoo's Hilbert thumbnailer](https://github.com/Grumbel/dirtoo/blob/e6dd816279c5ef77ec10b2114b9209054a00075a/thumbnailers/hilbert/data/hilbert-curve.thumbnailer.in) claims `application/x-iso9660-image` as well as many binary formats. Look for `hilbert-curve.thumbnailer`. Disabling it affects all its types.
+- To keep another provider for generic ISOs, leave it enabled and rerun `python3 install.py --no-generic-iso` with any other exclusions. Nintendo-specific ISO types stay registered. To stop raw ISO previews from this helper entirely, use `--no-iso`. Both options omit generic compressed ISO registration. If CISO or WBI now shows up only as `application/x-compressed-iso`, see the [optional MIME registrations](#optional-mime-registrations).
+- A shared MIME type can still launch the helper for an excluded game. It declines the preview before accessing artwork. KIO does not forward the request to another helper after that. Exclusions cannot divide a single shared MIME type between two providers.
+
 ## How KIO chooses a helper
 
 KIO discovers native plugins under `kf6/thumbcreator`, then finds unique `*.thumbnailer` files in the standard XDG data locations. The installer writes `$XDG_DATA_HOME/thumbnailers/alt-rom-thumbnailer.thumbnailer`, defaulting to `~/.local/share/thumbnailers`. The file supplies an absolute executable and the field codes `thumbnail %i %o %s`. KIO starts a process directly and reads its temporary PNG. No shell expansion, daemon, Qt build or environment-wide plugin path change is needed.
@@ -26,8 +60,8 @@ The same descriptor includes `application/x-nintendo-disc-container`, used by th
 Run `python3 -m tools.check_mime` for RVZ alone or `python3 -m tools.check_mime --all` for both consoles and all filename variants. The command creates temporary synthetic files and compares their detected MIME types against your installed descriptor. It prefers a KDE MIME finder and otherwise reports GIO's answer. A match proves that the descriptor lists that MIME. Only the desktop check below establishes which plugin was selected.
 
 - If Qt reports `application/x-rvz` and only this helper handles it, the ROM Properties previewer may stay enabled for other formats.
-- If Qt reports `application/x-rvz-image`, disable the competing ROM Properties preview entry. Check for additional enabled standard thumbnailers handling the same type. A local file with a different basename does not override them by name.
-- If the report says `requires --iso`, the desktop chose a generic disc image type. Rerun the installer with `--iso` only if you accept losing another previewer for unrelated disc images. This also covers generic compressed ISO types shared with PSP images. The helper rejects non-Nintendo files. The flag only changes registration.
+- If Qt reports `application/x-rvz-image` and ROM Properties wins, follow the [ROM Properties steps](#rom-properties-on-bazzite). Check for additional enabled standard thumbnailers handling the same type. A local file with a different basename does not override them by name.
+- The report marks intentional exclusions as `disabled by --no-…`. If it says `generic ISO not registered`, the desktop chose a generic type missing from the installed descriptor. Run the current installer without ISO exclusions to restore the default, or keep the other handler. The helper rejects non-Nintendo files, including PSP CSO.
 - If the system reports `application/octet-stream`, confirm with Qt before changing MIME rules. Do not register a handler for all binary files.
 
 ### Optional MIME registrations
