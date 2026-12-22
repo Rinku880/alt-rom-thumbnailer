@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from PIL import Image
 
-from . import config, gametdb, network
+from . import config, gametdb
 from .cache import Cache, open_cache
 from .identity import Game
 from .images import InvalidImage, decode, read_local
@@ -60,6 +60,9 @@ def _remote(cache: Cache, urls: list[str], online: bool) -> Image.Image | None:
                 return image
             if known:
                 continue
+            # Keep HTTP and TLS modules off local and cached preview paths.
+            from . import network
+
             try:
                 with cache.transfer_slot(deadline) as available:
                     if not available or cache.paused(host):

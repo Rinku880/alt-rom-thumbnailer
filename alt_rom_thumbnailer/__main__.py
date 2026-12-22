@@ -1,7 +1,6 @@
 """On-demand disc identification and local PNG previews."""
 
 import argparse
-import json
 import sqlite3
 import sys
 from dataclasses import asdict, replace
@@ -25,6 +24,8 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.command == "identify":
+            import json
+
             print(json.dumps(asdict(identify(args.input)), sort_keys=True))
             return 0
         if args.command == "clear-cache":

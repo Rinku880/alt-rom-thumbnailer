@@ -1,7 +1,6 @@
 """Small, strict XDG configuration. Never fall back to online on a bad file."""
 
 import os
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,6 +44,8 @@ class Settings:
             return cls()
         if len(raw) > 16384:
             raise ValueError("config.toml exceeds 16 KiB")
+        import tomllib
+
         values = tomllib.loads(raw.decode("utf-8"))
         defaults = cls()
         online = values.pop("online", defaults.online)
