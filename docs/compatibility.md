@@ -1,6 +1,6 @@
 # Compatibility matrix
 
-Development snapshot, 22 December 2026. **Tested** below means an automated test passed for that specific layer using generated data. Actual disc libraries, the public GameTDB service and the Bazzite desktop have not been tested end to end.
+Development snapshot, 22 December 2026. **Tested** means an automated test passed for that layer using generated data. Desktop reports are recorded separately.
 
 ## Console capabilities
 
@@ -14,10 +14,12 @@ A six-character game ID is the current identity. The CLI does not claim a commer
 
 ## File formats
 
+**RVZ on Bazzite.** On 22 December 2026, a user reported that Dolphin displayed RVZ previews automatically after installation, without manual setup. The report did not distinguish Wii from GameCube or identify which previewer and artwork source supplied the images.
+
 | Console | Container | Header parser | CLI PNG | KIO registration | Bazzite preview |
 |---|---|---|---|---|---|
-| Wii | RVZ | Tested | Tested | Both names, default | Pending |
-| GameCube | RVZ | Tested | Tested | Both names, default | Pending |
+| Wii | RVZ | Tested | Tested | Both names, default | RVZ reported working, console unspecified |
+| GameCube | RVZ | Tested | Tested | Both names, default | RVZ reported working, console unspecified |
 | Wii | Raw ISO | Tested | Tested | Opt-in | Pending |
 | GameCube | Raw ISO / GCM layout | Tested | Tested | Opt-in | Pending |
 | Wii / GameCube | WIA, GCZ, CISO, NKit-specific variants | Unimplemented | Unverified | None dedicated | Unverified |
@@ -31,7 +33,7 @@ Container detection uses bytes. A file preserving the first 128 raw bytes can re
 - [Header fixtures](../tests/fixtures.py) and [format tests](../tests/test_formats.py) cover both platforms, contradictory signatures, both RVZ header checksums, version and length bounds, and sparse 5 GiB files. Typical RVZ reads total 292 bytes. Raw disc probes request at most 132.
 - [CLI tests](../tests/test_cli.py) exercise both formats on both consoles, including offline reuse in a fresh process. [Artwork tests](../tests/test_artwork.py) cover per-ID overrides, locale fallback, limits, eviction, cooldowns and multiple simultaneous callers.
 - [Network tests](../tests/test_network.py) use simulated HTTP responses and an actual TLS handshake against a loopback server with a temporary certificate. The live GameTDB endpoint remains unverified. [PNG tests](../tests/test_images.py) exercise malformed chunks, transparency, size limits and unsafe output paths.
-- [Installer tests](../tests/test_install.py) execute the installed zipapp from outside the checkout with modeled KIO arguments and an empty temporary PNG. They check rollback, updates and removal. [MIME tests](../tests/test_mime.py) exercise generated XDG databases with each name and both together. GIO was used on this runner. A real KF6 selection and preview remains an [acceptance check](dolphin.md).
+- [Installer tests](../tests/test_install.py) execute the installed zipapp from outside the checkout with modeled KIO arguments and an empty temporary PNG. They check rollback, updates and removal. [MIME tests](../tests/test_mime.py) exercise generated XDG databases with each name and both together. GIO was used on this runner. The [desktop acceptance test](dolphin.md) covers provider selection and fresh downloads.
 - The complete suite ran on Debian 13 with Python 3.12.16 / Pillow 13.0.0 and Python 3.13.5 / Pillow 11.1.0. The Python 3.11 minimum, Bazzite update persistence and other desktops remain unverified.
 
 New results should identify the environment, input type, matching evidence, image source and desktop behavior. Keep the upstream platform inventory separate from these results.

@@ -2,7 +2,7 @@
 
 On-demand file previews for Wii and GameCube disc images. The helper reads the disc header, identifies the game and writes a PNG. It exits after each request. No ROM Properties installation, background service or administrator access is required.
 
-**Development preview.** The CLI, local installation and simulated KDE invocation have automated tests. Live GameTDB downloads and a real Dolphin session on Bazzite still need verification. See the [compatibility matrix](docs/compatibility.md) before relying on a particular format.
+**Development preview.** A Bazzite user reported that Dolphin displayed RVZ thumbnails automatically after installation. See the [compatibility matrix](docs/compatibility.md) for console-specific tests and remaining checks.
 
 | Input | Data read for identification | Region |
 |---|---|---|
