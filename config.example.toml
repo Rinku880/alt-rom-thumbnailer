@@ -1,0 +1,9 @@
+# Copy to ~/.config/alt-rom-thumbnailer/config.toml (or $XDG_CONFIG_HOME).
+# Online lookups send the six-character game ID to art.gametdb.com.
+online = true
+# Ordered choices. "title" and "icon" currently use local PNGs only.
+artwork = ["cover", "disc"]
+# PAL covers try this language, then EN. Options: EN IT FR DE ES NL PT RU.
+pal_language = "EN"
+# Artwork payload budget in MiB, from 1 to 1024.
+cache_mib = 128
