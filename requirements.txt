@@ -1,0 +1,2 @@
+# PNG decode/resize. Use the newest compatible patched wheel.
+Pillow>=11.1,<14
