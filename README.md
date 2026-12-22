@@ -2,7 +2,7 @@
 
 On-demand file previews for Wii and GameCube disc images. The helper reads the disc header, identifies the game and writes a PNG. It exits after each request. No ROM Properties installation, background service or administrator access is required.
 
-**Development preview.** A Bazzite user reported that Dolphin displayed RVZ thumbnails automatically after installation. See the [compatibility matrix](docs/compatibility.md) for console-specific tests and remaining checks.
+**[v0.1.0](CHANGELOG.md)** enables RVZ previews by default. A Bazzite user reported that Dolphin displayed RVZ thumbnails automatically after installation. Raw ISO/GCM previews are experimental and require an explicit opt-in. See the [compatibility matrix](docs/compatibility.md) for console-specific tests and remaining checks.
 
 | Input | Data read for identification | Region |
 |---|---|---|
@@ -13,10 +13,10 @@ On-demand file previews for Wii and GameCube disc images. The helper reads the d
 
 ## Install on KDE Plasma 6
 
-Target the host Dolphin file manager with KIO 6.17 or newer. Prefer KIO 6.32+ for filenames containing double quotes. Run these commands from a checkout of the implementation branch. The installation uses `~/.local/bin` and the user XDG data directory.
+Target the host Dolphin file manager with KIO 6.17 or newer. Prefer KIO 6.32+ for filenames containing double quotes. Extract the full source archive and open a terminal in its top-level directory, or clone the repository below. The installation uses `~/.local/bin` and the user XDG data directory.
 
 ```bash
-git clone --branch feature/rvz-thumbnailer https://github.com/Rinku880/alt-rom-thumbnailer.git
+git clone https://github.com/Rinku880/alt-rom-thumbnailer.git
 cd alt-rom-thumbnailer
 ```
 
@@ -45,6 +45,7 @@ Choose an existing disc and a new output path. `identify` works offline and prin
 
 ```bash
 app="$HOME/.local/bin/alt-rom-thumbnailer"
+"$app" --version
 disc="/path/to/game.rvz"
 "$app" identify "$disc"
 "$app" thumbnail "$disc" "$HOME/preview.png" 256

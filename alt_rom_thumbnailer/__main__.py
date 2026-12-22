@@ -6,12 +6,13 @@ import sys
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from . import config
+from . import __version__, config
 from .formats import identify
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog=config.NAME, description=__doc__, allow_abbrev=False)
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
     inspect = commands.add_parser("identify", help="print disc identity as JSON without networking")
     inspect.add_argument("input", type=Path)

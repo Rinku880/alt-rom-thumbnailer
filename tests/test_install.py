@@ -16,6 +16,7 @@ import zipfile
 from PIL import Image
 
 import install
+from alt_rom_thumbnailer import __version__
 from tests.fixtures import rvz
 
 
@@ -95,6 +96,10 @@ class InstallerTests(unittest.TestCase):
         command = [sys.executable, install.__file__]
         subprocess.run(command, cwd=self.base, capture_output=True, check=True, timeout=30)
         self.assertTrue(entry.is_file())
+        version = subprocess.run(
+            [self.launcher, "--version"], cwd=self.base, capture_output=True, text=True, check=True, timeout=15
+        )
+        self.assertEqual(version.stdout.strip(), f"alt-rom-thumbnailer {__version__}")
         game = self.base / "My game.rvz"
         game.write_bytes(rvz("TEST01"))
         result = subprocess.run(

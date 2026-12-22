@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from threading import current_thread, main_thread
 from urllib.parse import urlsplit
 
+from . import __version__
 from .images import MAX_BYTES
 
 
@@ -50,7 +51,7 @@ def download(url: str, deadline: float) -> bytes | None:
             conn = http.client.HTTPSConnection(target.hostname, timeout=min(2.0, remaining))
             try:
                 conn.request("GET", target.path, headers={
-                    "User-Agent": "alt-rom-thumbnailer/0.1 (+https://github.com/Rinku880/alt-rom-thumbnailer)",
+                    "User-Agent": f"alt-rom-thumbnailer/{__version__} (+https://github.com/Rinku880/alt-rom-thumbnailer)",
                     "Accept": "image/png",
                 })
                 with conn.getresponse() as response:
