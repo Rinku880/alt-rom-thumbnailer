@@ -7,9 +7,16 @@ __pycache__/
 *.rvz
 *.iso
 *.gcm
+*.rvm
 *.wia
 *.wbfs
+*.wbf[0-9]*
 *.gcz
+*.wbi
+*.ciso
+*.wdf
+*.dpf
+*.rpf
 *.bin
 *.keys
 *.pem

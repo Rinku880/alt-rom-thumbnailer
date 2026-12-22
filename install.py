@@ -12,19 +12,28 @@ import sys
 import tempfile
 import zipfile
 
+from alt_rom_thumbnailer import previews
+
 
 NAME = "alt-rom-thumbnailer"
 PACKAGE = Path(__file__).resolve().parent / "alt_rom_thumbnailer"
 LICENSE = Path(__file__).resolve().with_name("LICENSE")
-RVZ_TYPES = ("application/x-rvz", "application/x-rvz-image")
+# Dolphin derives the settings label from the first type. Keep RVZ first when enabled.
+FORMAT_TYPES = {
+    "rvz": ("application/x-rvz", "application/x-rvz-image"),
+    "wia": ("application/x-wia", "application/x-wia-image"),
+    "gcz": ("application/x-gcz", "application/x-gcz-image"),
+    "wbfs": ("application/x-wbfs",),
+    "ciso": ("application/x-ciso", "application/x-wbi"),
+    "wdf": ("application/x-wdf",),
+}
+# Other applications handle these types too. KIO will not retry a rejected file.
+COMPRESSED_ISO = "application/x-compressed-iso"
 ISO_TYPES = (
-    "application/x-wii-rom",
-    "application/x-gamecube-rom",
-    "application/x-wii-iso-image",
-    "application/x-gamecube-iso-image",
     "application/vnd.efi.iso",
     "application/x-cd-image",
     "application/x-iso9660-image",
+    COMPRESSED_ISO,
 )
 MAX_INSTALL_SIZE = 8 * 1024 * 1024
 
@@ -90,16 +99,52 @@ def launcher_bytes() -> bytes:
     return result
 
 
-def descriptor_bytes(launcher: Path, iso: bool) -> bytes:
+def mime_types(excluded: frozenset[str], generic_iso: bool) -> list[str]:
+    """Trim dedicated types while keeping shared routes for enabled readers."""
+    if excluded - previews.EXCLUSIONS.keys():
+        raise ValueError("Unknown preview exclusion")
+    formats = previews.FORMATS.keys() - excluded
+    consoles = previews.CONSOLES.keys() - excluded
+    if not formats or not consoles:
+        raise ValueError("Keep at least one format and one console, or use --uninstall")
+
+    types = [mime for name, group in FORMAT_TYPES.items() if name in formats for mime in group]
+    if formats - {"rvz"}:
+        # The converter and the desktop can use one MIME type for multiple layouts.
+        types.append("application/x-nintendo-disc-container")
+        # A Wii CISO may be classified as GameCube, and a GameCube WDF as Wii.
+        # Only the inner signature is reliable for these shared routes.
+        shared_formats = formats - {"rvz", "iso"}
+        for console in previews.CONSOLES:
+            if console in consoles or shared_formats:
+                types.append(f"application/x-{console}-rom")
+    if "iso" in formats:
+        if "wii" in consoles:
+            types.append("application/x-wii-iso-image")
+        if "gamecube" in consoles:
+            types.extend(("application/x-gamecube-iso-image", "application/x-gcm"))
+        if generic_iso:
+            types.extend(mime for mime in ISO_TYPES if mime != COMPRESSED_ISO or "ciso" in formats)
+    return types
+
+
+def descriptor_bytes(
+    launcher: Path, *, excluded: frozenset[str] = frozenset(), generic_iso: bool = True, offline: bool = False,
+) -> bytes:
     path = str(launcher)
     if not path.isprintable() or '"' in path or "\\" in path:
         raise ValueError("Unsupported character in thumbnailer executable path")
-    types = RVZ_TYPES + (ISO_TYPES if iso else ())
+    types = mime_types(excluded, generic_iso)
+    # Pass only fixed options, in a stable order. Shared types also need a
+    # post-identification check before loading artwork or using the network.
+    flags = "".join(f" --no-{name}" for name in previews.EXCLUSIONS if name in excluded)
+    if offline:
+        flags += " --offline"
     # KIO handles each field code as an argument. Quoting the fields a second
     # time breaks filenames with spaces on older releases.
     content = (
         "[Thumbnailer Entry]\n"
-        f'Exec="{path.replace("%", "%%")}" thumbnail %i %o %s\n'
+        f'Exec="{path.replace("%", "%%")}" thumbnail{flags} %i %o %s\n'
         f'MimeType={";".join(types)};\n'
     )
     return managed(content.encode())
@@ -131,7 +176,10 @@ def change(path: Path, old: bytes | None, new: bytes | None, executable: bool, *
         staging.unlink(missing_ok=True)
 
 
-def configure(uninstall: bool = False, iso: bool = False) -> None:
+def configure(
+    uninstall: bool = False, *, excluded: frozenset[str] = frozenset(),
+    generic_iso: bool = True, offline: bool = False,
+) -> None:
     home = Path.home()
     data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
     if not home.is_absolute() or not data.is_absolute():
@@ -143,8 +191,9 @@ def configure(uninstall: bool = False, iso: bool = False) -> None:
         first = (entry, old_entry, None, False)
         second = (launcher, old_launcher, None, True)
     else:
+        descriptor = descriptor_bytes(launcher, excluded=excluded, generic_iso=generic_iso, offline=offline)
         first = (launcher, old_launcher, launcher_bytes(), True)
-        second = (entry, old_entry, descriptor_bytes(launcher, iso), False)
+        second = (entry, old_entry, descriptor, False)
 
     # Publish the entry last and remove it first. Restore the first file on error.
     change(*first, verify=not uninstall)
@@ -157,18 +206,36 @@ def configure(uninstall: bool = False, iso: bool = False) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--iso", action="store_true", help="also handle ISO MIME types, including generic disc images")
-    mode.add_argument("--uninstall", action="store_true", help="remove only the managed executable and thumbnailer entry")
+    parser = argparse.ArgumentParser(
+        description="Install Dolphin previews for all supported disc formats, including ISO, by default.",
+        epilog="Each install replaces the previous selection. Repeat exclusions on updates.",
+        allow_abbrev=False,
+    )
+    parser.add_argument("--uninstall", action="store_true", help="remove the managed executable and preview entry")
+    parser.add_argument("--no-generic-iso", action="store_true",
+                        help="leave generic ISO types to other handlers but keep Nintendo-specific ISO previews")
+    parser.add_argument("--no-online", "--offline", dest="offline", action="store_true",
+                        help="limit Dolphin to local and cached artwork")
+    previews.add_exclusions(parser)
+    # Keep old update scripts working. ISO is already included by default.
+    parser.add_argument("--iso", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.uninstall and (args.excluded or args.no_generic_iso or args.offline or args.iso):
+        parser.error("--uninstall cannot be combined with installation options")
+    if args.iso and ("iso" in args.excluded or args.no_generic_iso):
+        parser.error("--iso cannot be combined with --no-iso or --no-generic-iso")
     if sys.version_info < (3, 11):
         parser.error("Python 3.11 or newer is required")
     try:
-        configure(args.uninstall, args.iso)
+        configure(
+            args.uninstall, excluded=frozenset(args.excluded),
+            generic_iso=not args.no_generic_iso, offline=args.offline,
+        )
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"{NAME}: {exc}\n")
     print("Uninstalled." if args.uninstall else "Installed. Check Interface → Previews in Dolphin settings.")
+    if not args.uninstall and not args.no_generic_iso and "iso" not in args.excluded:
+        print("Generic ISO previews enabled. Use --no-generic-iso to leave those types to other handlers.")
     print("Fully restart Dolphin to reload its thumbnailer list.")
 
 

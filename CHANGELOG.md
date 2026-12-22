@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.2.0 — 2026-12-22
+
+Wii and GameCube previews now include ISO by default. Existing installations can reuse artwork downloaded for RVZ copies of the same games.
+
+- Add WIA, GCZ, single-disc WBFS, Nintendo CISO/WBI and WDF v1/v2 readers for Wii and GameCube. Recognize NKit v1 markers in raw images and the first GCZ block.
+- Reuse the same artwork preferences, overrides and cache across containers. The helper reads only the fields needed for identification and inflates at most one bounded GCZ block.
+- Enable generic and compressed ISO previews by default alongside console-specific and shared converter MIME types. Existing `--iso` commands still work.
+- Add [installer options](README.md#choose-previews-at-install-time) to skip formats, consoles, generic ISO registration or online artwork. Repeat exclusions on updates.
+- List overlapping standard thumbnailers with `python3 -m tools.check_mime --conflicts`. See the [Dolphin guide](docs/dolphin.md#disable-competing-thumbnailers) for native plugins and how to switch back.
+- Check all filename variants using `python3 -m tools.check_mime --all`. A separate optional XML file supplies missing extension rules without changing existing ones.
+
+Run `python3 install.py` with the same Python environment as before and fully restart Dolphin. Use `--no-generic-iso` to leave generic ISO images to another previewer, or `--no-iso` to skip raw ISO, GCM and RVM as well. [Test coverage](docs/compatibility.md) distinguishes synthetic checks from desktop reports.
+
 ## v0.1.0 — 2026-12-22
 
 First release for Wii and GameCube RVZ previews in KDE Dolphin.

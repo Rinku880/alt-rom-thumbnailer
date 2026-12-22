@@ -6,7 +6,7 @@ import sys
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from . import __version__, config
+from . import __version__, config, previews
 from .formats import identify
 
 
@@ -21,6 +21,7 @@ def main() -> int:
     thumb.add_argument("output", type=Path)
     thumb.add_argument("size", type=int, help="longest edge in pixels, 1 to 2048")
     thumb.add_argument("--offline", action="store_true", help="use only local and cached art")
+    previews.add_exclusions(thumb)
     commands.add_parser("clear-cache", help="clear this program's cached artwork and misses")
     args = parser.parse_args()
     try:
@@ -37,6 +38,10 @@ def main() -> int:
         if not 1 <= args.size <= 2048:
             raise ValueError("Size must be between 1 and 2048")
         game = identify(args.input)
+        excluded = previews.disabled_by(game.platform, game.format, args.excluded)
+        if excluded:
+            print(f"Preview disabled by {excluded}", file=sys.stderr)
+            return 1
         settings = config.Settings.load()
         if args.offline:
             settings = replace(settings, online=False)
