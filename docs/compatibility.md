@@ -1,6 +1,6 @@
 # Compatibility matrix
 
-Development snapshot, 22 December 2026. **Tested** means an automated test passed for that layer using generated data. Desktop reports are recorded separately.
+Version 0.2.0, 22 December 2026. **Tested** means an automated test passed for that layer using generated data. Desktop reports are recorded separately.
 
 ## Console capabilities
 
@@ -18,7 +18,7 @@ A six-character game ID is the current identity. The CLI does not claim a commer
 
 **ISO on Bazzite.** A user reported working ISO previews while the installer still offered the opt-in flag. The console, MIME type and selected provider were unspecified. The new default installation still needs a desktop check.
 
-The following results apply to the development branch. **Tested** in a console column means that both identification and PNG rendering passed with generated input. The [v0.1.0 release](../CHANGELOG.md#v010--2026-12-22) only registered RVZ by default.
+**Tested** in a console column means that both identification and PNG rendering passed with generated input. The [v0.1.0 release](../CHANGELOG.md#v010--2026-12-22) only registered RVZ by default.
 
 | Layout or suffix | Wii | GameCube | CLI format | Bazzite preview |
 |---|---|---|---|---|

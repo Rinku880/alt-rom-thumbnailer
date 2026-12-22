@@ -2,7 +2,7 @@
 
 On-demand file previews for Wii and GameCube disc images. The helper reads the disc header, identifies the game and writes a PNG. It exits after each request. No ROM Properties installation, background service or administrator access is required.
 
-**Development build 0.2.0.dev1.** The [first release](CHANGELOG.md#v010--2026-12-22) targeted RVZ. This branch adds more Wii and GameCube disc formats and enables ISO by default. Automated tests cover synthetic headers, thumbnail rendering and offline cache reuse. See the [compatibility matrix](docs/compatibility.md) for the RVZ and ISO desktop reports and remaining checks.
+**[v0.2.0](CHANGELOG.md#v020--2026-12-22) enables ISO previews by default** and adds WIA, GCZ, WBFS, CISO/WBI and WDF. Choose formats and consoles with [installer options](#choose-previews-at-install-time). See the [compatibility matrix](docs/compatibility.md) for tested layouts, desktop reports and remaining checks.
 
 | Disc image | How the helper finds the game |
 |---|---|
@@ -15,14 +15,14 @@ On-demand file previews for Wii and GameCube disc images. The helper reads the d
 
 Two copies of the same game can reuse the same downloaded image across formats. The helper only needs enough data to identify the disc. It never restores an NKit image, joins split files or converts a game.
 
-**Privacy.** Online lookup is enabled by default. When no suitable local or cached artwork exists, GameTDB can see your IP address and the requested game ID, artwork variant and language. The helper sends no ROM payloads, paths, filenames, titles, checksums or keys. Set `online = false` before enabling previews to use only local and cached art.
+**Privacy.** Online lookup is enabled by default. Without a matching local override, the helper may request a preferred image even when a fallback is cached. GameTDB can see your IP address and the requested game ID, artwork variant and language. The helper sends no ROM payloads, paths, filenames, titles, checksums or keys. Set `online = false` before enabling previews to use only local and cached art.
 
 ## Install on KDE Plasma 6
 
 Target the host Dolphin file manager with KIO 6.17 or newer. Prefer KIO 6.32+ for filenames containing double quotes. Extract the full source archive and open a terminal in its top-level directory, or clone the repository below. The installation uses `~/.local/bin` and the user XDG data directory.
 
 ```bash
-git clone --branch feature/wii-gamecube-formats https://github.com/Rinku880/alt-rom-thumbnailer.git
+git clone https://github.com/Rinku880/alt-rom-thumbnailer.git
 cd alt-rom-thumbnailer
 ```
 
