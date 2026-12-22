@@ -16,15 +16,31 @@ import zipfile
 NAME = "alt-rom-thumbnailer"
 PACKAGE = Path(__file__).resolve().parent / "alt_rom_thumbnailer"
 LICENSE = Path(__file__).resolve().with_name("LICENSE")
-RVZ_TYPES = ("application/x-rvz", "application/x-rvz-image")
-ISO_TYPES = (
+# Keep the first type stable. Dolphin uses its description for the settings row.
+NINTENDO_TYPES = (
+    "application/x-rvz",
+    "application/x-rvz-image",
+    "application/x-nintendo-disc-container",
     "application/x-wii-rom",
     "application/x-gamecube-rom",
     "application/x-wii-iso-image",
     "application/x-gamecube-iso-image",
+    "application/x-gcm",
+    "application/x-gcz",
+    "application/x-gcz-image",
+    "application/x-wia",
+    "application/x-wia-image",
+    "application/x-wbfs",
+    "application/x-ciso",
+    "application/x-wbi",
+    "application/x-wdf",
+)
+# Other applications handle these types too. KIO will not retry a rejected file.
+ISO_TYPES = (
     "application/vnd.efi.iso",
     "application/x-cd-image",
     "application/x-iso9660-image",
+    "application/x-compressed-iso",
 )
 MAX_INSTALL_SIZE = 8 * 1024 * 1024
 
@@ -94,7 +110,7 @@ def descriptor_bytes(launcher: Path, iso: bool) -> bytes:
     path = str(launcher)
     if not path.isprintable() or '"' in path or "\\" in path:
         raise ValueError("Unsupported character in thumbnailer executable path")
-    types = RVZ_TYPES + (ISO_TYPES if iso else ())
+    types = NINTENDO_TYPES + (ISO_TYPES if iso else ())
     # KIO handles each field code as an argument. Quoting the fields a second
     # time breaks filenames with spaces on older releases.
     content = (
@@ -159,7 +175,7 @@ def configure(uninstall: bool = False, iso: bool = False) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--iso", action="store_true", help="also handle ISO MIME types, including generic disc images")
+    mode.add_argument("--iso", action="store_true", help="also handle generic and compressed ISO MIME types")
     mode.add_argument("--uninstall", action="store_true", help="remove only the managed executable and thumbnailer entry")
     args = parser.parse_args()
     if sys.version_info < (3, 11):

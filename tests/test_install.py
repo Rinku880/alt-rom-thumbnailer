@@ -17,7 +17,7 @@ from PIL import Image
 
 import install
 from alt_rom_thumbnailer import __version__
-from tests.fixtures import rvz
+from tests.fixtures import rvz, samples
 
 
 class InstallerTests(unittest.TestCase):
@@ -69,7 +69,12 @@ class InstallerTests(unittest.TestCase):
             )
             self.assertEqual(archive.read("LICENSE"), install.LICENSE.read_bytes())
         entry = self.descriptor()
-        self.assertEqual(entry["MimeType"], "application/x-rvz;application/x-rvz-image;")
+        self.assertTrue(entry["MimeType"].startswith("application/x-rvz;application/x-rvz-image;"))
+        types = entry["MimeType"].rstrip(";").split(";")
+        self.assertEqual(len(types), len(set(types)))
+        for mime in ("x-nintendo-disc-container", "x-wii-rom", "x-gamecube-rom",
+                     "x-gcz-image", "x-wia", "x-wbfs", "x-ciso", "x-wbi", "x-wdf"):
+            self.assertIn(f"application/{mime}", types)
         self.assertEqual(entry["Exec"], f'"{str(self.launcher).replace("%", "%%")}" thumbnail %i %o %s')
 
         args = ['/games/It\'s "a game" $(echo test).rvz', "/tmp/preview file.png", "256"]
@@ -77,14 +82,17 @@ class InstallerTests(unittest.TestCase):
         result = subprocess.run(command, cwd=self.base, capture_output=True, check=True, timeout=10)
         self.assertEqual(json.loads(result.stdout), [1, "thumbnail", *args])
 
-    def test_iso_is_opt_in_and_removable(self):
+    def test_generic_iso_is_opt_in_and_removable(self):
         install.configure(iso=True)
         types = self.descriptor()["MimeType"].split(";")
-        for mime in ("x-rvz", "x-rvz-image", "x-wii-rom", "x-gamecube-rom", "vnd.efi.iso", "x-cd-image"):
+        for mime in ("x-rvz", "x-rvz-image", "x-wii-rom", "x-gamecube-rom", "vnd.efi.iso",
+                     "x-cd-image", "x-iso9660-image", "x-compressed-iso"):
             self.assertIn(f"application/{mime}", types)
         self.assertNotIn("application/octet-stream", types)
         install.configure()
-        self.assertNotIn("iso", self.descriptor()["MimeType"])
+        defaults = self.descriptor()["MimeType"].split(";")
+        self.assertFalse(set(defaults).intersection(install.ISO_TYPES))
+        self.assertEqual(set(types) - set(defaults), set(install.ISO_TYPES))
 
     def test_real_installer_default_xdg_and_clean_uninstall(self):
         os.environ.pop("XDG_DATA_HOME")
@@ -130,6 +138,30 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(xml.read_text(), "preexisting conversion tool")
         self.assertTrue(artwork.is_file())
         self.assertTrue(config.is_file())
+
+    def test_installed_preview_for_each_disc_layout_offline(self):
+        subprocess.run([sys.executable, install.__file__], cwd=self.base, capture_output=True,
+                       check=True, timeout=30)
+        command = self.descriptor()["Exec"]
+        config = self.home / ".config/alt-rom-thumbnailer/config.toml"
+        config.parent.mkdir(parents=True)
+        config.write_text("online = false\n")
+        for console, color in (("wii", (200, 0, 0)), ("gamecube", (0, 0, 200))):
+            art = self.data / "alt-rom-thumbnailer/artwork" / console / "TSTP01.png"
+            art.parent.mkdir(parents=True)
+            Image.new("RGB", (192, 256), color).save(art)
+            for suffix, _, data in samples("TSTP01", console):
+                with self.subTest(console=console, suffix=suffix):
+                    game = self.base / f"Test {console}.{suffix}"
+                    game.write_bytes(data)
+                    output = self.base / f"{console}-{suffix}.png"
+                    output.touch(mode=0o600)
+                    preview = self.expand(command, game, output, 128)
+                    subprocess.run(preview, cwd=self.base, capture_output=True, check=True, timeout=15)
+                    self.assertEqual(game.read_bytes(), data)
+                    with Image.open(output) as image:
+                        self.assertEqual(image.size, (96, 128))
+                        self.assertEqual(image.convert("RGB").getpixel((0, 0)), color)
 
     def test_unrelated_or_edited_files_are_preserved(self):
         self.launcher.parent.mkdir(parents=True)

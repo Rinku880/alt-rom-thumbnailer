@@ -21,15 +21,18 @@ The file manager caches plugin discovery in memory. Fully exit Dolphin after ins
 
 A service menu can already use `application/x-rvz`. [ROM Properties](upstream-coverage.md) defines `application/x-rvz-image` and registers a native handler. The two names can coexist. An extension glob, magic priority and aliases all affect what [Qt resolves](https://doc.qt.io/qt-6/qmimedatabase.html#mimeTypeForFileNameAndData). Registering both names covers both outcomes. The installer leaves service menus, XML, default open actions and Dolphin settings untouched.
 
-Run `python3 -m tools.check_mime` after installation. It creates a temporary synthetic RVZ and checks the detected MIME against the real descriptor. It prefers a KDE MIME finder and otherwise reports GIO's answer. A match proves that the descriptor lists that MIME. Only the desktop check below establishes which plugin was selected.
+The same descriptor includes `application/x-nintendo-disc-container`, used by the conversion menu for GCM, GCZ, WIA, WBFS, CISO and WBI, along with the console-specific types and aliases. The MIME label can disagree with the actual platform. For example, a test database labeled a Wii CISO as GameCube. The helper uses the disc's binary signature to decide.
+
+Run `python3 -m tools.check_mime` for RVZ alone or `python3 -m tools.check_mime --all` for both consoles and all filename variants. The command creates temporary synthetic files and compares their detected MIME types against your installed descriptor. It prefers a KDE MIME finder and otherwise reports GIO's answer. A match proves that the descriptor lists that MIME. Only the desktop check below establishes which plugin was selected.
 
 - If Qt reports `application/x-rvz` and only this helper handles it, the ROM Properties previewer may stay enabled for other formats.
 - If Qt reports `application/x-rvz-image`, disable the competing ROM Properties preview entry. Check for additional enabled standard thumbnailers handling the same type. A local file with a different basename does not override them by name.
+- If the report says `requires --iso`, the desktop chose a generic disc image type. Rerun the installer with `--iso` only if you accept losing another previewer for unrelated disc images. This also covers generic compressed ISO types shared with PSP images. The helper rejects non-Nintendo files. The flag only changes registration.
 - If the system reports `application/octet-stream`, confirm with Qt before changing MIME rules. Do not register a handler for all binary files.
 
-### Optional fallback for machines without either MIME type
+### Optional MIME registrations
 
-Skip this section when either RVZ name is already registered. [The sample XML](../contrib/alt-rom-thumbnailer-rvz.xml) supplies a standalone glob and magic rule without ROM Properties. With shared-mime-info installed, run the following from the checkout only on an unregistered machine.
+Skip the RVZ fallback when either RVZ name is already registered. [The sample XML](../contrib/alt-rom-thumbnailer-rvz.xml) supplies a standalone glob and magic rule without ROM Properties. With shared-mime-info installed, run the following from the checkout only on an unregistered machine.
 
 ```bash
 mime="${XDG_DATA_HOME:-$HOME/.local/share}/mime"
@@ -39,7 +42,17 @@ update-mime-database "$mime"
 python3 -m tools.check_mime
 ```
 
-To remove this optional registration, remove only the copy you added at `$mime/packages/alt-rom-thumbnailer-rvz.xml` and rerun `update-mime-database "$mime"`. The installer never creates or removes this XML.
+If GCM, RVM, GCZ, WIA, WBFS, CISO, WBI or WDF have no recognized type, the [disc image fallback](../contrib/alt-rom-thumbnailer-disc-images.xml) adds low-weight extension rules. It omits generic ISO files, PSP CSO and WBFS continuation parts. Existing higher-weight globs still win. You can install this independently of the RVZ fallback.
+
+```bash
+mime="${XDG_DATA_HOME:-$HOME/.local/share}/mime"
+mkdir -p "$mime/packages"
+cp --no-clobber contrib/alt-rom-thumbnailer-disc-images.xml "$mime/packages/"
+update-mime-database "$mime"
+python3 -m tools.check_mime --all
+```
+
+To remove a fallback, remove only the copy you added under `$mime/packages` and rerun `update-mime-database "$mime"`. The installer never creates or removes these XML files.
 
 ## Desktop acceptance test
 
