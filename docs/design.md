@@ -1,6 +1,6 @@
 # Design and roadmap
 
-Decision record, 22 December 2026. Target the host installation of KDE Dolphin on Bazzite. Generate one preview per invocation, then exit. The only required desktop contract is a local input path, an output PNG path and a pixel bound. No service, ROM Properties dependency, property sheets, achievements or general texture browser.
+Decision record, 23 December 2026. Target user-local Linux deployments, including immutable hosts. Generate one preview per invocation, then exit. A file manager supplies a local input path, an output path and a pixel bound. No project daemon, ROM Properties dependency, property sheets, achievements or general texture browser.
 
 ## Preview pipeline
 
@@ -9,13 +9,33 @@ Decision record, 22 December 2026. Target the host installation of KDE Dolphin o
 3. **Resolve identity** with an evidence source for region. An ID is enough for GameTDB. Refuse ambiguous prototype lookups. Future databases should live behind this step, with expensive checksums reserved for an explicit import.
 4. **Select candidates** from user preferences. Local per-game PNGs win. Online providers receive a validated identifier and artwork preferences. They do not receive a ROM path, file handle or arbitrary URL from a file.
 5. **Resolve artwork** from a bounded cache before making network requests. Coordinate simultaneous helper processes, recheck after locking and limit total parallel transfers. Cache confirmed misses briefly and keep transport failures distinct. Offline mode must work without DNS.
-6. **Render** a decoded, size-limited, metadata-free PNG. Reject unsafe outputs. The CLI and the KDE descriptor are adapters, so adding another file manager requires no parser changes.
+6. **Render** a decoded, size-limited, metadata-free PNG. Reject unsafe outputs. The CLI and desktop entry use the same command. File manager policy lives in [desktop.py](../alt_rom_thumbnailer/desktop.py) outside the readers, artwork resolver and cache.
 
 Add a console by registering its probe or parser, supplying identity evidence and adding fixtures. Add a provider by mapping identity to ordered candidate URLs under its own cache namespace. Do not scatter per-console decisions through the cache, network client or installer.
 
 ### Installer selection
 
 The installer writes one descriptor with a stable plugin ID. It omits excluded dedicated MIME types, keeps shared routes needed by other formats and passes the selected preview exclusions as fixed arguments. `previews.py` defines the exclusions used by both command parsers and the MIME diagnostic. The thumbnail command checks the parsed platform and container before loading settings or resolving artwork. This catches shared MIME types and misleading extensions. A CLI identification request is independent of the installed selection.
+
+### File manager integrations
+
+One XDG descriptor keeps the stable Dolphin ID and avoids duplicate competing handlers. A manager record describes executable names, the expected temporary file convention and whether a native factory test is required. PATH detection runs only at installation time. Explicit selection replaces detection. Exclusions apply before factory tests. The installer skips incompatible targets and refuses an empty result. The request only contains paths and a size, so [target selection has limits](file-managers.md#shared-registration). The code never inspects parent processes or guesses the running desktop from environment variables.
+
+| Native path | Contract verified in upstream source | Implementation decision |
+|---|---|---|
+| [Dolphin → KIO](dolphin.md#how-kio-chooses-a-helper) | Standalone field codes and a pre-created PNG | Keep the ordered MIME list, absolute command and RVZ-first label. |
+| [Thunar → Tumbler](https://github.com/xfce-mirror/tumbler/blob/8adfce626d52df495f051c8598fa4fb3c7493152/plugins/desktop-thumbnailer/desktop-thumbnailer.c#L181-L322) | The desktop plugin quotes fields, parses the resulting argv and supplies `tumbler-XXXXXX.png`. | Use the existing service and [its entry-level opt-out](https://docs.xfce.org/xfce/tumbler/start). Inherit the configured priority. |
+| [COSMIC Files](https://github.com/pop-os/cosmic-files/blob/667f8594689b98a51a05e02a57d624f8ad4c6380/src/thumbnailer.rs#L18-L174) | The desktop loader splits first, keeps argv[0] literal and [reads the output by content](https://github.com/pop-os/cosmic-files/blob/667f8594689b98a51a05e02a57d624f8ad4c6380/src/item/thumbnail.rs#L286-L374). | Allow a pre-created `cosmic-files-*` output. Reject a mixed installation with a literal percent in the executable path because other loaders expand percent escapes. |
+| [Nemo → Cinnamon Desktop](https://github.com/linuxmint/cinnamon-desktop/blob/7f9c45ef583baf881b2ddf8647dc9b3cf28d7936/libcinnamon-desktop/gnome-desktop-thumbnail-script.c#L691-L758) | Newer loaders use a Cinnamon temporary filename, [earlier versions](https://github.com/linuxmint/cinnamon-desktop/blob/1d5c36043131bfabb5e3b9b41cf92f9efec6f245/libcinnamon-desktop/gnome-desktop-thumbnail.c#L1271-L1287) used GNOME's. | Accept both forms after the native factory test. |
+| [Nautilus → GNOME Desktop](https://github.com/GNOME/gnome-desktop/blob/6a16e56d21f43ef3b996c6c59745805f24612dbe/libgnome-desktop/gnome-desktop-thumbnail-script.c#L1057-L1155) | Normal Linux isolation hides the user launcher, network and cache. | Accept the GNOME temporary filename only on a compatible route. No bypass or folder watcher. |
+
+Desktop mode checks the requested output convention before reading a ROM. The shared writer fills only an existing empty, user-owned, single-link regular file. It opens without following a final symlink, locks, checks the inode again and never recreates a missing desktop target. The public CLI retains its new or empty `.png` rule. Desktop caches and failure markers belong to the [thumbnail consumers](https://specifications.freedesktop.org/thumbnail/latest/). The project's SQLite cache contains reusable artwork and short-lived provider state.
+
+### Native factory test and upgrades
+
+Discovery cannot tell whether a sandbox can launch the helper. [The installer](../install.py) stages the zipapp under the user's executable directory, creates isolated XDG paths, a fresh MIME name, a synthetic Wii prefix and local PNG. It forces offline mode. [The probe](../tools/probe_factory.py) calls the already installed [Cinnamon Desktop library ABI 4](https://github.com/linuxmint/cinnamon-desktop/blob/7f9c45ef583baf881b2ddf8647dc9b3cf28d7936/libcinnamon-desktop/gnome-desktop-thumbnail.h#L66-L81) or [GNOME Desktop 4 API](https://github.com/GNOME/gnome-desktop/blob/6a16e56d21f43ef3b996c6c59745805f24612dbe/libgnome-desktop/gnome-desktop-thumbnail.h#L71-L88) via standard-library ctypes. These libraries export the same function names with different signatures. Each uses a versioned library in its own short-lived child with a 15-second timeout. No library code is bundled. Require a decoded result from generation. The [factory API](https://gnome.pages.gitlab.gnome.org/gnome-desktop/html/gnome-desktop3/gnome-desktop3-GnomeDesktopThumbnailFactory.html) also permits discovery alone, which cannot prove execution.
+
+The test does not write desktop caches or user preferences. Its clean settings do not check actual MIME associations, disabled handlers, size limits or GUI selection. A negative result can also indicate missing libraries or container restrictions. The launcher records a digest of its descriptor path to detect mismatched XDG homes. Existing managed v0.1 and v0.2 pairs are recognized by their command path. Both files are checked for edits before changes. Publish the descriptor last and remove it first, restoring the first file on a second-step error. Identical paths in a shared home still describe one installation. Use [separate test homes](desktop-testing.md) to keep them independent.
 
 ## Why this stack
 
@@ -52,4 +72,4 @@ Every milestone updates the [compatibility matrix](compatibility.md). Distinguis
 
 ### File manager roadmap
 
-Future releases will extend automatic thumbnail previews beyond KDE Dolphin. Each new integration will reuse the existing disc readers, artwork providers and cache. Before listing a file manager as supported, verify user-local installation and removal, thumbnailer discovery, sandbox restrictions, network access and cached previews while offline.
+Validate each candidate in a fresh desktop session. Record installation, removal, MIME discovery, the native factory result where applicable, actual preview selection, cached offline behavior and conflicts. Keep sandboxed configurations listed as unavailable until a native user-local mechanism can satisfy those checks.
