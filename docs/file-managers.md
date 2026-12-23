@@ -21,6 +21,12 @@ All five managers can discover the **same** file under `${XDG_DATA_HOME:-$HOME/.
 
 **A skipped manager may still see a descriptor installed for another manager.** On a sandboxed build it can take precedence over a working system provider and then fail. Use separate XDG environments when strict separation matters. Cached previews may still appear after exclusion or removal.
 
+## Bubblewrap launch failures
+
+When the installer reports **Bubblewrap could not start the user-local thumbnailer**, the desktop found the test entry but its sandbox could not execute the command. In the [Distrobox tests](compatibility.md#file-manager-support), both Nemo and Nautilus exposed the synthetic input and a temporary output directory to the sandbox. The launcher under the user's home was outside those mounts, so the helper never read a disc. Changing MIME types, raising the size limit or reinstalling Pillow cannot fix this launch failure.
+
+The tested profiles also isolate the network and omit the artwork and cache directories. Moving just the executable into a system location would still leave those resources unavailable. Keep sandbox settings intact. Use a compatible manager for automatic previews or the [manual command](../README.md#use-from-a-terminal) for individual PNGs. For a mixed installation the installer continues with compatible targets. If every selected manager fails, it keeps the previous installation.
+
 ## Diagnose a conflict
 
 Check a fresh local path with known custom artwork. Wrong or stale art can come from the file manager's own cache. The helper's `clear-cache` only clears its artwork database. Avoid clearing the whole desktop thumbnail cache.

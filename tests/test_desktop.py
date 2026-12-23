@@ -243,11 +243,47 @@ class DesktopTests(unittest.TestCase):
     def test_factory_probe_missing_or_timed_out(self):
         program = install.launcher_bytes()
         for result, message in ((subprocess.CompletedProcess([], 2), "unavailable"),
-                                (subprocess.CompletedProcess([], 1), "sandbox"),
+                                (subprocess.CompletedProcess([], 1), "cause is unknown"),
                                 (subprocess.TimeoutExpired([], 15), "timed out")):
             with patch.object(subprocess, "run", side_effect=[result]):
                 self.assertIn(message, install.probe_factory("nemo", self.launcher, program))
             self.assertEqual(list(self.launcher.parent.iterdir()), [])
+
+    def test_sandbox_launch_failures_identify_the_staged_command_without_logging_paths(self):
+        script = self.home / "factory.py"
+        script.write_text(
+            "import os, sys\n"
+            "from pathlib import Path\n"
+            "domain, stream = (('CinnamonDesktop', sys.stdout) if sys.argv[1] == 'nemo' "
+            "else ('GnomeDesktop', sys.stderr))\n"
+            "assert domain in os.environ['G_MESSAGES_DEBUG'].split()\n"
+            "app = Path(sys.argv[2]).parent / 'alt-rom-thumbnailer'\n"
+            "assert app.is_file()\n"
+            "print(f'{domain}-DEBUG: bwrap: execvp {app}: No such file or directory', file=stream)\n"
+            "sys.exit(1)\n"
+        )
+        self.enterContext(patch.object(install, "FACTORY_PROBE", script))
+        for manager in ("nemo", "nautilus"):
+            with self.subTest(manager=manager), redirect_stderr(io.StringIO()) as errors:
+                with self.assertRaisesRegex(ValueError, "left unchanged"):
+                    install.configure(targets=frozenset({manager}))
+                message = errors.getvalue()
+                self.assertIn("Bubblewrap could not start the user-local thumbnailer", message)
+                self.assertNotIn(str(self.home), message)
+                self.assertNotIn("-DEBUG", message)
+                self.assertFalse(self.entry.exists())
+                self.assertEqual(list(self.launcher.parent.iterdir()), [])
+
+    def test_bubblewrap_invocation_or_unrelated_error_is_not_a_diagnosis(self):
+        program = install.launcher_bytes()
+
+        def unrelated_failure(args, **kwargs):
+            app = kwargs["cwd"] / install.NAME
+            command = f"Spawning thumbnailer: bwrap --unshare-all {app} thumbnail --offline"
+            return subprocess.CompletedProcess(args, 1, command.encode(), b"bwrap: execvp /other: not found")
+
+        with patch.object(subprocess, "run", side_effect=unrelated_failure):
+            self.assertIn("cause is unknown", install.probe_factory("nemo", self.launcher, program))
 
     def test_cinnamon_native_factory_call(self):
         from tools import probe_factory

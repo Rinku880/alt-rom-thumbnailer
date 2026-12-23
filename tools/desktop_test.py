@@ -81,6 +81,9 @@ def main() -> int:
         else:
             command = [binary, folder]
         return subprocess.run(["dbus-run-session", "--", *command], cwd=ROOT, env=env).returncode
+    except subprocess.CalledProcessError:
+        # Setup commands already report the reason on stderr.
+        parser.exit(1, f"Desktop test stopped before opening {desktop.MANAGERS[args.manager].label}.\n")
     except (OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Desktop test stopped. {error}\n")
 
