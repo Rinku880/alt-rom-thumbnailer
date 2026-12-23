@@ -64,7 +64,29 @@ def previous(path: Path) -> bytes | None:
     raise ValueError(f"Refusing to change an unrecognized or modified file: {path}")
 
 
-def launcher_bytes() -> bytes:
+def entry_marker(entry: Path) -> bytes:
+    return b"# XDG entry " + hashlib.sha256(os.fsencode(entry)).hexdigest().encode() + b"\n"
+
+
+def verify_pair(launcher: Path, entry: Path, program: bytes | None, descriptor: bytes | None) -> None:
+    """One user-local command must not be repointed from a second XDG home."""
+    if program is None and descriptor is None:
+        return
+    if program:
+        body = program.split(b"\n", 2)[2]
+        if body.startswith(b"# XDG entry ") and not body.startswith(entry_marker(entry)):
+            raise ValueError("This launcher belongs to another XDG_DATA_HOME. Use the original environment.")
+        if descriptor is None and body.startswith(entry_marker(entry)):
+            return  # A missing entry can be restored at its recorded path.
+    if program and descriptor:
+        # Legacy launchers have no entry marker. Verify the pair using Exec.
+        paths = {str(launcher), str(launcher).replace("%", "%%")}
+        if any(f'\nExec="{path}" thumbnail '.encode() in descriptor for path in paths):
+            return
+    raise ValueError("Incomplete or mismatched installation. Check HOME and XDG_DATA_HOME before retrying.")
+
+
+def launcher_bytes(entry: Path | None = None) -> bytes:
     # Resolving symlinks here would silently bypass a virtual environment.
     interpreter = sys.executable
     shebang = os.fsencode(f"#!{interpreter} -I\n")
@@ -94,7 +116,8 @@ def launcher_bytes() -> bytes:
             if path.is_symlink() or not path.is_file():
                 raise ValueError(f"Invalid source module: {path}")
             app.write(path, f"alt_rom_thumbnailer/{path.name}")
-    result = managed(shebang + archive.getvalue())
+    marker = entry_marker(entry) if entry else b""
+    result = managed(shebang + marker + archive.getvalue())
     if len(result) > MAX_INSTALL_SIZE:
         raise ValueError("Unexpectedly large application archive")
     return result
@@ -245,11 +268,12 @@ def configure(
     launcher = home / ".local/bin" / NAME
     entry = data / "thumbnailers" / f"{NAME}.thumbnailer"
     old_launcher, old_entry = previous(launcher), previous(entry)
+    verify_pair(launcher, entry, old_launcher, old_entry)
     if uninstall:
         first = (entry, old_entry, None, False)
         second = (launcher, old_launcher, None, True)
     else:
-        program = launcher_bytes()
+        program = launcher_bytes(entry)
         targets = compatible_targets(targets, launcher, program)
         descriptor = descriptor_bytes(
             launcher, targets=targets, excluded=excluded, generic_iso=generic_iso, offline=offline,
@@ -284,7 +308,8 @@ def main() -> None:
     # Keep old update scripts working. ISO is already included by default.
     parser.add_argument("--iso", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.uninstall and (args.file_manager or args.skip or args.excluded or args.no_generic_iso or args.offline or args.iso):
+    if args.uninstall and (args.file_manager or args.skip or args.excluded or args.no_generic_iso
+                           or args.offline or args.iso):
         parser.error("--uninstall cannot be combined with installation options")
     if args.iso and ("iso" in args.excluded or args.no_generic_iso):
         parser.error("--iso cannot be combined with --no-iso or --no-generic-iso")

@@ -71,6 +71,28 @@ class MimeDiagnosticTests(unittest.TestCase):
         self.entry.write_bytes(install.descriptor_bytes(self.root / "app", excluded=frozenset({"iso"})))
         self.assertIn("No other standard entry", self.invoke("--conflicts"))
 
+    def test_inventory_includes_duplicate_basenames_and_specialized_services(self):
+        self.entry.write_bytes(install.descriptor_bytes(self.root / "app"))
+        example = "[Thumbnailer Entry]\nExec=false %i %o %s\nMimeType=application/x-rvz;\n"
+        for directory in (self.user, self.system):
+            (directory / "other.thumbnailer").write_text(example)
+        xfce = self.system.parent / "xfce4/thumbnailers"
+        xfce.mkdir(parents=True)
+        (xfce / "special.service").write_text(
+            "[Specialized Thumbnailer]\nName=other\nMimeTypes=application/x-rvz;text/plain;\n"
+        )
+        with patch("subprocess.Popen", side_effect=AssertionError("unexpected command")):
+            result = self.invoke("--all-conflicts")
+        self.assertEqual(result.count("other.thumbnailer"), 2)
+        self.assertIn("special.service", result)
+        self.assertNotIn("text/plain", result)
+
+    def test_gio_flag_does_not_invoke_a_kde_mime_finder(self):
+        self.entry.write_bytes(install.descriptor_bytes(self.root / "app"))
+        with (patch.object(check_mime, "qt_finder", side_effect=AssertionError("Qt selected")),
+              patch("subprocess.check_output", return_value="standard::content-type: application/x-rvz")):
+            self.assertIn("Using GIO", self.invoke("--gio"))
+
 
 @unittest.skipUnless(shutil.which("update-mime-database") and shutil.which("gio"), "requires shared-mime-info and gio")
 class MimeTests(unittest.TestCase):

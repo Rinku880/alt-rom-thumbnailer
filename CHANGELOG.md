@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.0 — Unreleased
+
+- Select detected Linux file managers together using one XDG entry. Preserve Dolphin's plugin ID, existing Wii and GameCube readers, ISO defaults and all [exclusions](README.md#choose-previews-at-install-time).
+- Add Thunar through Tumbler and COSMIC Files through its native desktop loader. Validate pre-created temporary files, including extensionless outputs. Preserve the manual CLI's PNG rule.
+- Enable Nemo and Nautilus only after an offline test through the installed thumbnail factory. Normal GNOME sandboxing and some Cinnamon builds prevent user-local generation. Leave those security policies intact.
+- Protect an existing launcher against mismatched XDG homes. Add a [private Distrobox test runner](docs/desktop-testing.md), GIO diagnostics and a [guide to competing providers](docs/file-managers.md).
+- Record automated evidence and outstanding real desktop checks in the [compatibility matrix](docs/compatibility.md). [Release notes](docs/releases/v0.3.0.md) are ready for review.
+
 ## v0.2.0 — 2026-12-22
 
 Wii and GameCube previews now include ISO by default. Existing installations can reuse artwork downloaded for RVZ copies of the same games.

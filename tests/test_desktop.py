@@ -91,7 +91,8 @@ class DesktopTests(unittest.TestCase):
         self.launcher.parent.mkdir(parents=True)
         self.launcher.write_bytes(install.managed(b"#!/bin/false\nold launcher"))
         self.entry.parent.mkdir(parents=True)
-        self.entry.write_bytes(install.managed(b"[Thumbnailer Entry]\nExec=old thumbnail %i %o %s\n"))
+        legacy = f'[Thumbnailer Entry]\nExec="{self.launcher}" thumbnail %i %o %s\n'
+        self.entry.write_bytes(install.managed(legacy.encode()))
         other = self.entry.with_name("another.thumbnailer")
         other.write_bytes(b"untouched")
         self.manager("dolphin")
@@ -306,3 +307,37 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(selected, set(desktop.MANAGERS) - {"nautilus"})
         self.assertNotIn("--desktop nautilus", self.command())
         self.assertIn("--desktop nemo", self.command())
+
+    def test_changing_only_one_home_cannot_replace_or_remove_an_installation(self):
+        self.manager("dolphin")
+        self.install()
+        original = self.launcher.read_bytes(), self.entry.read_bytes()
+        for key in ("XDG_DATA_HOME", "HOME"):
+            with patch.dict(os.environ, {key: str(self.home / "other")}):
+                self.install(status=1)
+                self.install("--uninstall", status=1)
+            self.assertEqual(original, (self.launcher.read_bytes(), self.entry.read_bytes()))
+        self.entry.unlink()
+        self.install()
+        self.assertEqual(self.entry.read_bytes(), original[1])
+
+    def test_isolated_box_leaves_host_intact(self):
+        self.manager("dolphin")
+        self.install()
+        host = self.launcher.read_bytes(), self.entry.read_bytes()
+        box = self.home / "temporary box"
+        with patch.dict(os.environ, HOME=str(box), XDG_DATA_HOME=str(box / "data")):
+            self.install("--file-manager", "cosmic", "--offline")
+            self.assertTrue((box / ".local/bin/alt-rom-thumbnailer").exists())
+            self.install("--uninstall")
+        self.assertEqual(host, (self.launcher.read_bytes(), self.entry.read_bytes()))
+
+    def test_exclude_tumbler_even_if_the_plugin_ignores_disabled(self):
+        self.manager("cosmic-files")
+        self.manager("dolphin")
+        self.manager("thunar")
+        self.install("--no-thunar", "--no-cosmic-files", "--offline")
+        self.assertNotIn("--desktop cosmic", self.command())
+        output = self.home / "tumbler-3abX42.png"
+        output.touch(mode=0o600)
+        self.assertIn("Tumbler previews are disabled", self.preview(self.split_first(output), output, success=False))

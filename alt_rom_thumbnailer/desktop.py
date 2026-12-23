@@ -36,7 +36,10 @@ def add_options(parser: argparse.ArgumentParser) -> None:
     group.add_argument("--file-manager", choices=MANAGERS, action="append", default=[],
                        help="select explicitly instead of auto-detection, repeat for multiple managers")
     for name, spec in MANAGERS.items():
-        group.add_argument(f"--no-{name}", dest="skip", action="append_const", const=name, default=[],
+        options = [f"--no-{name}"]
+        if name == "cosmic":
+            options.append("--no-cosmic-files")
+        group.add_argument(*options, dest="skip", action="append_const", const=name, default=[],
                            help=f"exclude {spec.label} from the installation")
 
 
@@ -73,5 +76,9 @@ def validate_output(path: Path, targets: list[str]) -> None:
     """Decline excluded requests before identifying a game or fetching artwork."""
     if not targets:
         return  # Direct CLI use retains the ordinary PNG rules.
+    # Older Tumbler versions ignore the native Disabled key. Its temporary
+    # name is more specific than the generic .png contract accepted by KIO.
+    if re.fullmatch(MANAGERS["thunar"].output_pattern, path.name) and "thunar" not in targets:
+        raise ValueError("Tumbler previews are disabled")
     if not any(re.fullmatch(MANAGERS[name].output_pattern, path.name) for name in targets):
         raise ValueError("Unexpected temporary output for the selected file managers")
