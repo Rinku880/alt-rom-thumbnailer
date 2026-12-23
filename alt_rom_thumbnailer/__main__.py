@@ -55,7 +55,7 @@ def main() -> int:
         if image is None:
             print("No artwork available", file=sys.stderr)
             return 1
-        write_png(image, args.output, args.size)
+        write_png(image, args.output, args.size, temporary=bool(args.desktop))
         return 0
     except (OSError, ValueError, sqlite3.Error, ImportError) as error:
         print(f"{config.NAME}: {error}", file=sys.stderr)

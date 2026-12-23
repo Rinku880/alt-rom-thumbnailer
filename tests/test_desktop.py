@@ -125,3 +125,59 @@ class DesktopTests(unittest.TestCase):
         self.preview(shlex.split(expanded.replace("%i", shlex.quote(str(self.source)))), output)
         with self.assertRaises(ValueError):
             desktop.validate_output(self.home / "abcd12.png", ["thunar"])
+
+    def split_first(self, output):
+        # COSMIC constructs argv with literal argv[0], replacing only standalone fields.
+        codes = {"%i": str(self.source), "%o": str(output), "%s": "96"}
+        return [codes.get(arg, arg) for arg in shlex.split(self.command())]
+
+    def test_cosmic_tempfile_and_multiple_managers(self):
+        self.manager("cosmic-files")
+        self.install("--offline")
+        self.assertIn("--desktop cosmic", self.command())
+        output = self.home / "cosmic-files-Abc123"
+        output.touch(mode=0o600)
+        inode = output.stat().st_ino
+        self.preview(self.split_first(output), output)
+        self.assertEqual(output.stat().st_ino, inode)
+        self.manager("dolphin")
+        self.manager("thunar")
+        self.install("--offline")
+        self.assertEqual(self.command().count("--desktop"), 3)
+        output.unlink()
+        output.touch(mode=0o600)
+        self.preview(self.split_first(output), output)
+        self.install("--offline", "--no-cosmic")
+        self.assertNotIn("--desktop cosmic", self.command())
+        output.unlink()
+        output.touch(mode=0o600)
+        self.assertIn("Unexpected temporary output", self.preview(self.split_first(output), output, success=False))
+        self.assertEqual(output.read_bytes(), b"")
+
+    def test_cosmic_output_must_be_an_existing_safe_tempfile(self):
+        self.manager("cosmic-files")
+        self.install("--offline")
+        output = self.home / "cosmic-files-Abc123"
+        self.preview(self.split_first(output), output, success=False)
+        self.assertFalse(output.exists())
+        for unsafe in ("preview", "cosmic-files-rvz123.iso", "arbitrary.png"):
+            path = self.home / unsafe
+            path.touch()
+            self.preview(self.split_first(path), path, success=False)
+            self.assertEqual(path.read_bytes(), b"")
+        output.symlink_to(self.source)
+        self.preview(self.split_first(output), output, success=False)
+        output.unlink()
+        output.write_bytes(b"existing")
+        self.preview(self.split_first(output), output, success=False)
+        self.assertEqual(output.read_bytes(), b"existing")
+        output.unlink()
+        output.touch(mode=0o600)
+        self.preview([self.launcher, "thumbnail", "--offline", self.source, output, "96"], output, success=False)
+        self.assertEqual(output.read_bytes(), b"")
+
+    def test_cosmic_literal_launcher_path(self):
+        path = self.home / "100% local"
+        self.assertEqual(desktop.executable(path, frozenset({"cosmic"})), str(path))
+        with self.assertRaisesRegex(ValueError, "without %"):
+            install.descriptor_bytes(path, targets=frozenset({"cosmic", "thunar"}))

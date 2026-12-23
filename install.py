@@ -134,9 +134,7 @@ def descriptor_bytes(
 ) -> bytes:
     if not targets or not targets.issubset(desktop.MANAGERS):
         raise ValueError("Invalid file manager selection")
-    path = str(launcher)
-    if not path.isprintable() or '"' in path or "\\" in path:
-        raise ValueError("Unsupported character in thumbnailer executable path")
+    path = desktop.executable(launcher, targets)
     types = mime_types(excluded, generic_iso)
     # Pass only fixed options, in a stable order. Shared types also need a
     # post-identification check before loading artwork or using the network.
@@ -148,7 +146,7 @@ def descriptor_bytes(
     # time breaks filenames with spaces on older releases.
     content = (
         "[Thumbnailer Entry]\n"
-        f'Exec="{path.replace("%", "%%")}" thumbnail{flags} %i %o %s\n'
+        f'Exec="{path}" thumbnail{flags} %i %o %s\n'
         f'MimeType={";".join(types)};\n'
     )
     return managed((content + desktop.entry_options(targets)).encode())
