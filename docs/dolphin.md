@@ -38,7 +38,7 @@ This read-only check lists other `.thumbnailer` files sharing exact MIME names w
 
 ## How KIO chooses a helper
 
-KIO discovers native plugins under `kf6/thumbcreator`, then finds unique `*.thumbnailer` files in the standard XDG data locations. The installer writes `$XDG_DATA_HOME/thumbnailers/alt-rom-thumbnailer.thumbnailer`, defaulting to `~/.local/share/thumbnailers`. The file supplies an absolute executable and the field codes `thumbnail %i %o %s`. KIO starts a process directly and reads its temporary PNG. No shell expansion, daemon, Qt build or environment-wide plugin path change is needed.
+KIO discovers native plugins under `kf6/thumbcreator`, then finds unique `*.thumbnailer` files in the standard XDG data locations. The installer writes `$XDG_DATA_HOME/thumbnailers/alt-rom-thumbnailer.thumbnailer`, defaulting to `~/.local/share/thumbnailers`. The file supplies an absolute executable, the `thumbnail` command, fixed desktop and exclusion options, and the field codes `%i %o %s`. KIO starts a process directly and reads its temporary PNG. No shell expansion, daemon, Qt build or environment-wide plugin path change is needed.
 
 | KIO source | Consequence |
 |---|---|

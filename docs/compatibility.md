@@ -1,10 +1,22 @@
 # Compatibility matrix
 
-Version 0.2.0, 22 December 2026. **Tested** means an automated test passed for that layer using generated data. Desktop reports are recorded separately.
+Version 0.3.0 candidate, 23 December 2026. **Tested** means an automated test passed for that layer using generated data. Desktop reports are recorded separately.
 
 ## File manager support
 
-Only [KDE Dolphin](dolphin.md) currently has a supported integration for automatic previews. Other file managers are [planned](design.md#file-manager-roadmap) and remain unverified. The [command-line tool](../README.md#use-from-a-terminal) works independently of Dolphin.
+| File manager | Integration and automated evidence | Real desktop evidence |
+|---|---|---|
+| [KDE Dolphin](dolphin.md) | KIO 6.17+ entry and simulated arguments. All 22 console and filename combinations rendered. | Bazzite RVZ and ISO reports for earlier versions. Candidate regression check pending. |
+| [Thunar](file-managers.md#thunar) | Tumbler DesktopThumbnailer command, quoted paths, temporary PNG and opt-out tested. | Reported working with synthetic samples in Distrobox on Bazzite. |
+| [COSMIC Files](file-managers.md#cosmic-files) | Desktop loader arguments and pre-created extensionless output tested. | Reported working with synthetic samples in Distrobox on Bazzite. |
+| [Nemo](file-managers.md#nemo) | Both temporary filenames tested. Simulated native factory calls with actual staged helper. | **Blocked on the tested build.** Cinnamon Desktop started Bubblewrap, which could not run the user-local helper. |
+| [Nautilus](file-managers.md#nautilus) | GNOME temporary output and simulated factory success and failure tested. | **Blocked on the tested build.** GNOME Desktop started Bubblewrap, which could not run the user-local helper. |
+
+On 23 December 2026 a tester ran the [private desktop tests](desktop-testing.md) in Distrobox on Bazzite. Thunar and COSMIC Files displayed the synthetic covers. This report does not verify each format individually, full-size images, downloads or native host installations.
+
+For Nemo and Nautilus, both desktop libraries discovered the temporary entry and requested the right command. [Bubblewrap could not start it](file-managers.md#bubblewrap-launch-failures) before either GUI opened. These builds cannot generate previews with this user-local installation. Other builds must pass the offline check before the installer enables them.
+
+[The command line](../README.md#use-from-a-terminal) works independently. No console or disc reader changed in this phase.
 
 ## Console capabilities
 
@@ -41,7 +53,7 @@ A six-character game ID is the current identity. The CLI does not claim a commer
 | TGC, DPF | — | Unimplemented | — | — |
 | RPF, WAD | Unimplemented | — | — | — |
 
-The default installer registers both RVZ names, Nintendo-specific MIME types and `application/x-nintendo-disc-container`. Generic and compressed ISO types are also enabled by default. [Installer exclusions](../README.md#choose-previews-at-install-time) apply to the generated Dolphin command. Use `--no-iso` to skip raw layouts or `--no-generic-iso` to release only generic registrations. A filename can affect whether Dolphin invokes the helper. Only the bytes in the file establish platform and identity. Header checks cannot prove the rest of the disc is intact or playable.
+The default installer registers both RVZ names, Nintendo-specific MIME types and `application/x-nintendo-disc-container`. Generic and compressed ISO types are also enabled by default. [Installer exclusions](../README.md#choose-previews-at-install-time) apply to the shared desktop command. Use `--no-iso` to skip raw layouts or `--no-generic-iso` to release only generic registrations. A filename can affect whether a file manager invokes the helper. Only the bytes in the file establish platform and identity. Header checks cannot prove the rest of the disc is intact or playable.
 
 ## Read limits and exclusions
 
@@ -63,7 +75,9 @@ These are limits on bytes requested from disc files. The operating system may pe
 - [Network tests](../tests/test_network.py) use simulated HTTP responses and an actual TLS handshake against a loopback server with a temporary certificate. The live GameTDB endpoint remains unverified. [PNG tests](../tests/test_images.py) exercise malformed chunks, transparency, size limits and unsafe output paths.
 - [Installer tests](../tests/test_install.py) execute the installed zipapp from outside the checkout with modeled KIO arguments and an empty temporary PNG. All 22 console and filename combinations rendered from local artwork. The tests also check rollback, updates and removal. [MIME tests](../tests/test_mime.py) exercise isolated XDG databases, both RVZ names, the converter type and the optional fallback. A separate check with converter and ROM Properties XML on Debian found matches for all 22 combinations using GIO and Qt 5.15.15. Plasma 6 plugin selection is unverified. The [desktop acceptance test](dolphin.md) covers provider selection and fresh downloads.
 - An isolated upgrade from the v0.1.0 tag rendered all 11 Wii filename variants offline from one previously cached RVZ cover. Configuration and existing MIME XML checksums stayed unchanged across installation and removal.
-- The complete suite ran on Debian 13 with Python 3.12.16 / Pillow 13.0.0 and Python 3.13.5 / Pillow 11.1.0. The Python 3.11 minimum, Bazzite update persistence and other desktops remain unverified.
+- [Desktop tests](../tests/test_desktop.py) exercise PATH detection, explicit selection, exclusions, factory failures, ownership checks and multiple targets together. A separate v0.2.0 upgrade experiment rendered all 22 samples through each of three modeled output conventions (KIO, Tumbler, COSMIC), 66 offline renders in total. Configuration, a cache marker and converter XML survived removal.
+- [The test runner](../tools/desktop_test.py) produced both artwork colors and all 22 sample MIME matches using GIO in a disposable XDG home. No native Cinnamon or GNOME desktop libraries were present. The private D-Bus handoff test skipped because the runner denied socket creation.
+- The candidate suite ran on Debian 13 with Python 3.12.16 / Pillow 13.0.0 and Python 3.13.5 / Pillow 11.1.0. The Python 3.11 minimum, Bazzite update persistence and native host installations of the four additional managers remain unverified.
 
 New results should identify the environment, input type, matching evidence, image source and desktop behavior. Keep the upstream platform inventory separate from these results.
 

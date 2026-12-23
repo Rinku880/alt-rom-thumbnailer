@@ -6,7 +6,7 @@ import sys
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from . import __version__, config, previews
+from . import __version__, config, desktop, previews
 from .formats import identify
 
 
@@ -21,6 +21,7 @@ def main() -> int:
     thumb.add_argument("output", type=Path)
     thumb.add_argument("size", type=int, help="longest edge in pixels, 1 to 2048")
     thumb.add_argument("--offline", action="store_true", help="use only local and cached art")
+    thumb.add_argument("--desktop", choices=desktop.MANAGERS, action="append", default=[], help=argparse.SUPPRESS)
     previews.add_exclusions(thumb)
     commands.add_parser("clear-cache", help="clear this program's cached artwork and misses")
     args = parser.parse_args()
@@ -37,6 +38,7 @@ def main() -> int:
             return 0
         if not 1 <= args.size <= 2048:
             raise ValueError("Size must be between 1 and 2048")
+        desktop.validate_output(args.output, args.desktop)
         game = identify(args.input)
         excluded = previews.disabled_by(game.platform, game.format, args.excluded)
         if excluded:
@@ -53,7 +55,7 @@ def main() -> int:
         if image is None:
             print("No artwork available", file=sys.stderr)
             return 1
-        write_png(image, args.output, args.size)
+        write_png(image, args.output, args.size, temporary=bool(args.desktop))
         return 0
     except (OSError, ValueError, sqlite3.Error, ImportError) as error:
         print(f"{config.NAME}: {error}", file=sys.stderr)

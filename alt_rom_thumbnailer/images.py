@@ -117,11 +117,11 @@ def _require_empty(info: os.stat_result) -> None:
         raise ValueError("Output must be an empty, singly linked regular file you own")
 
 
-def write_png(image: Image.Image, output: Path, size: int) -> None:
-    """Render a new .png or fill KIO's empty temporary file, without truncation."""
+def write_png(image: Image.Image, output: Path, size: int, *, temporary: bool = False) -> None:
+    """Render a PNG or fill a desktop-provided temporary file without truncation."""
     if not isinstance(image, Image.Image) or not isinstance(output, Path):
         raise ValueError("Expected an image and a local output path")
-    if output.suffix.lower() != ".png" or type(size) is not int or not 1 <= size <= 2048:
+    if (not temporary and output.suffix.lower() != ".png") or type(size) is not int or not 1 <= size <= 2048:
         raise ValueError("Expected a .png output and an integer size from 1 to 2048")
     _check_size(*image.size)
     pixels = image.convert("RGBA")
@@ -132,10 +132,15 @@ def write_png(image: Image.Image, output: Path, size: int) -> None:
 
     flags = os.O_WRONLY | os.O_APPEND | _SAFE_OPEN
     expected = None
-    try:
-        fd = os.open(output, flags | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:
+    if temporary:
+        # The desktop owns this path. Never recreate a disappeared request.
         expected = output.lstat()
+    else:
+        try:
+            fd = os.open(output, flags | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            expected = output.lstat()
+    if expected is not None:
         _require_empty(expected)  # Avoid opening devices for writing.
         fd = os.open(output, flags)
     with os.fdopen(fd, "ab") as stream:
