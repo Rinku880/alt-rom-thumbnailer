@@ -259,3 +259,50 @@ class DesktopTests(unittest.TestCase):
             api.gnome_desktop_thumbnail_factory_generate_thumbnail.assert_called_once_with(
                 123, self.source.as_uri().encode(), b"application/x-rvz",
             )
+
+    def test_nautilus_probed_output_and_exclusion(self):
+        self.manager("nautilus")
+        self.fake_factory()
+        selected = desktop.select([], [])
+        self.assertEqual(selected, {"nautilus"})
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(install.configure(targets=selected, offline=True), selected)
+        self.assertIn("--desktop nautilus", self.command())
+        output = self.home / ".gnome_desktop_thumbnail.Dg4TU8"
+        output.touch(mode=0o600)
+        self.preview(self.split_first(output), output)
+        self.manager("thunar")
+        self.install("--no-nautilus", "--offline")
+        self.assertNotIn("--desktop nautilus", self.command())
+        self.assertIn("Unexpected temporary output", self.preview(self.split_first(output), output, success=False))
+
+    def test_gnome_factory_abi_and_failure(self):
+        from tools import probe_factory
+
+        with patch.object(probe_factory.ctypes, "CDLL") as load:
+            api = load.return_value
+            api.gnome_desktop_thumbnail_factory_new.return_value = 456
+            generate = api.gnome_desktop_thumbnail_factory_generate_thumbnail
+            generate.return_value = None
+            self.assertFalse(probe_factory.generate("nautilus", self.source, "application/x-rvz"))
+            load.assert_called_once_with("libgnome-desktop-4.so.2")
+            generate.assert_called_once_with(456, self.source.as_uri().encode(), b"application/x-rvz", None, None)
+            self.assertEqual(len(generate.argtypes), 5)
+
+    def test_all_managers_together_and_independent_factory_failure(self):
+        for command in ("dolphin", "nautilus", "nemo", "cosmic-files", "thunar"):
+            self.manager(command)
+        self.assertEqual(desktop.detect(), set(desktop.MANAGERS))
+        self.fake_factory()
+        with redirect_stdout(io.StringIO()):
+            selected = install.configure(targets=desktop.select([], []), offline=True)
+        self.assertEqual(selected, set(desktop.MANAGERS))
+        self.assertEqual(self.command().count("--desktop"), 5)
+        self.assertEqual(list(self.entry.parent.iterdir()), [self.entry])
+        with (patch.object(install, "probe_factory", side_effect=["blocked", None]),
+              redirect_stderr(io.StringIO()) as errors, redirect_stdout(io.StringIO())):
+            selected = install.configure(targets=desktop.select([], []), offline=True)
+        self.assertIn("Skipping Nautilus", errors.getvalue())
+        self.assertEqual(selected, set(desktop.MANAGERS) - {"nautilus"})
+        self.assertNotIn("--desktop nautilus", self.command())
+        self.assertIn("--desktop nemo", self.command())
