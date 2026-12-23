@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install a Python zipapp and a KDE thumbnailer entry for this user."""
+"""Install a Python zipapp and an XDG thumbnailer entry for this user."""
 
 import argparse
 import hashlib
@@ -12,7 +12,7 @@ import sys
 import tempfile
 import zipfile
 
-from alt_rom_thumbnailer import previews
+from alt_rom_thumbnailer import desktop, previews
 
 
 NAME = "alt-rom-thumbnailer"
@@ -129,8 +129,11 @@ def mime_types(excluded: frozenset[str], generic_iso: bool) -> list[str]:
 
 
 def descriptor_bytes(
-    launcher: Path, *, excluded: frozenset[str] = frozenset(), generic_iso: bool = True, offline: bool = False,
+    launcher: Path, *, targets: frozenset[str] = frozenset({"dolphin"}),
+    excluded: frozenset[str] = frozenset(), generic_iso: bool = True, offline: bool = False,
 ) -> bytes:
+    if not targets or not targets.issubset(desktop.MANAGERS):
+        raise ValueError("Invalid file manager selection")
     path = str(launcher)
     if not path.isprintable() or '"' in path or "\\" in path:
         raise ValueError("Unsupported character in thumbnailer executable path")
@@ -140,6 +143,7 @@ def descriptor_bytes(
     flags = "".join(f" --no-{name}" for name in previews.EXCLUSIONS if name in excluded)
     if offline:
         flags += " --offline"
+    flags += "".join(f" --desktop {name}" for name in desktop.MANAGERS if name in targets)
     # KIO handles each field code as an argument. Quoting the fields a second
     # time breaks filenames with spaces on older releases.
     content = (
@@ -147,7 +151,7 @@ def descriptor_bytes(
         f'Exec="{path.replace("%", "%%")}" thumbnail{flags} %i %o %s\n'
         f'MimeType={";".join(types)};\n'
     )
-    return managed(content.encode())
+    return managed((content + desktop.entry_options(targets)).encode())
 
 
 def change(path: Path, old: bytes | None, new: bytes | None, executable: bool, *, verify: bool = False) -> None:
@@ -177,7 +181,8 @@ def change(path: Path, old: bytes | None, new: bytes | None, executable: bool, *
 
 
 def configure(
-    uninstall: bool = False, *, excluded: frozenset[str] = frozenset(),
+    uninstall: bool = False, *, targets: frozenset[str] = frozenset({"dolphin"}),
+    excluded: frozenset[str] = frozenset(),
     generic_iso: bool = True, offline: bool = False,
 ) -> None:
     home = Path.home()
@@ -191,7 +196,9 @@ def configure(
         first = (entry, old_entry, None, False)
         second = (launcher, old_launcher, None, True)
     else:
-        descriptor = descriptor_bytes(launcher, excluded=excluded, generic_iso=generic_iso, offline=offline)
+        descriptor = descriptor_bytes(
+            launcher, targets=targets, excluded=excluded, generic_iso=generic_iso, offline=offline,
+        )
         first = (launcher, old_launcher, launcher_bytes(), True)
         second = (entry, old_entry, descriptor, False)
 
@@ -207,7 +214,7 @@ def configure(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Install Dolphin previews for all supported disc formats, including ISO, by default.",
+        description="Install previews for detected file managers. ISO is enabled by default.",
         epilog="Each install replaces the previous selection. Repeat exclusions on updates.",
         allow_abbrev=False,
     )
@@ -215,28 +222,38 @@ def main() -> None:
     parser.add_argument("--no-generic-iso", action="store_true",
                         help="leave generic ISO types to other handlers but keep Nintendo-specific ISO previews")
     parser.add_argument("--no-online", "--offline", dest="offline", action="store_true",
-                        help="limit Dolphin to local and cached artwork")
+                        help="limit automatic previews to local and cached artwork")
+    desktop.add_options(parser)
     previews.add_exclusions(parser)
     # Keep old update scripts working. ISO is already included by default.
     parser.add_argument("--iso", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.uninstall and (args.excluded or args.no_generic_iso or args.offline or args.iso):
+    if args.uninstall and (args.file_manager or args.skip or args.excluded or args.no_generic_iso or args.offline or args.iso):
         parser.error("--uninstall cannot be combined with installation options")
     if args.iso and ("iso" in args.excluded or args.no_generic_iso):
         parser.error("--iso cannot be combined with --no-iso or --no-generic-iso")
     if sys.version_info < (3, 11):
         parser.error("Python 3.11 or newer is required")
     try:
+        targets = frozenset() if args.uninstall else desktop.select(args.file_manager, args.skip)
         configure(
-            args.uninstall, excluded=frozenset(args.excluded),
+            args.uninstall, targets=targets, excluded=frozenset(args.excluded),
             generic_iso=not args.no_generic_iso, offline=args.offline,
         )
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"{NAME}: {exc}\n")
-    print("Uninstalled." if args.uninstall else "Installed. Check Interface → Previews in Dolphin settings.")
-    if not args.uninstall and not args.no_generic_iso and "iso" not in args.excluded:
+    if args.uninstall:
+        print("Uninstalled. Restart your file managers to reload the thumbnailer list.")
+        return
+    print("Installed for " + ", ".join(desktop.MANAGERS[name].label for name in sorted(targets)) + ".")
+    print("Other applications can also discover the shared XDG entry. See docs/file-managers.md.")
+    if "dolphin" in targets:
+        print("Check Interface → Previews in Dolphin settings.")
+    if "thunar" in targets:
+        print("Thunar requires Tumbler with its DesktopThumbnailer plugin.")
+    if not args.no_generic_iso and "iso" not in args.excluded:
         print("Generic ISO previews enabled. Use --no-generic-iso to leave those types to other handlers.")
-    print("Fully restart Dolphin to reload its thumbnailer list.")
+    print("Restart your file managers and thumbnail services to reload the entry.")
 
 
 if __name__ == "__main__":
