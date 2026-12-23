@@ -12,11 +12,14 @@ class Manager:
     label: str
     commands: tuple[str, ...]
     output_pattern: str
+    probe_factory: bool = False
 
 
 MANAGERS = {
     "dolphin": Manager("KDE Dolphin", ("dolphin", "dolphin6"), r".+\.png"),
     "cosmic": Manager("COSMIC Files", ("cosmic-files",), r"cosmic-files-[A-Za-z0-9]{6,32}"),
+    "nemo": Manager("Nemo", ("nemo",), r"\.(?:gnome|cinnamon)_desktop_thumbnail\.[A-Za-z0-9]{6}",
+                    probe_factory=True),
     "thunar": Manager("Thunar", ("thunar", "Thunar"), r"tumbler-[A-Za-z0-9]{6}\.png"),
 }
 
