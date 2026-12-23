@@ -1,6 +1,8 @@
 """Exercise native command contracts in a private home, without a desktop session."""
 
 import configparser
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import os
 from pathlib import Path
 import shlex
@@ -181,3 +183,79 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(desktop.executable(path, frozenset({"cosmic"})), str(path))
         with self.assertRaisesRegex(ValueError, "without %"):
             install.descriptor_bytes(path, targets=frozenset({"cosmic", "thunar"}))
+
+    def fake_factory(self):
+        # Exercise the staged archive, private MIME, XDG artwork and output guard.
+        # This models a successful library call without importing a desktop stack.
+        script = self.home / "factory.py"
+        script.write_text(
+            "import configparser, os, shlex, subprocess, sys\n"
+            "from pathlib import Path\n"
+            "root = Path(os.environ['XDG_DATA_HOME'])\n"
+            "config = configparser.ConfigParser(interpolation=None)\n"
+            "config.read(root / 'thumbnailers/alt-rom-thumbnailer.thumbnailer')\n"
+            "entry = config['Thumbnailer Entry']\n"
+            "assert entry['MimeType'] == sys.argv[3] + ';'\n"
+            "assert sys.argv[3].startswith('application/x-alt-rom-thumbnailer-probe-')\n"
+            "assert '--offline' in entry['Exec']\n"
+            "output = root / '.gnome_desktop_thumbnail.qr9X18'\n"
+            "output.touch(mode=0o600)\n"
+            "args = {'%i': sys.argv[2], '%s': '96', '%o': str(output)}\n"
+            "subprocess.run([args.get(a, a) for a in shlex.split(entry['Exec'])], check=True)\n"
+            "assert output.read_bytes().startswith(bytes.fromhex('89504e470d0a1a0a'))\n"
+        )
+        self.enterContext(patch.object(install, "FACTORY_PROBE", script))
+
+    def test_nemo_native_probe_and_both_temporary_names(self):
+        self.manager("nemo")
+        self.fake_factory()
+        selected = desktop.select([], [])
+        self.assertEqual(selected, {"nemo"})
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(install.configure(targets=selected, offline=True), selected)
+        self.assertIn("--desktop nemo", self.command())
+        self.assertEqual(list(self.launcher.parent.iterdir()), [self.launcher])
+        for prefix in ("gnome", "cinnamon"):
+            output = self.home / f".{prefix}_desktop_thumbnail.A7t1yu"
+            output.touch(mode=0o600)
+            self.preview(self.split_first(output), output)
+        self.manager("dolphin")
+        self.install("--no-nemo", "--offline")
+        self.assertNotIn("--desktop nemo", self.command())
+        self.assertIn("Unexpected temporary output", self.preview(self.split_first(output), output, success=False))
+
+    def test_blocked_factory_preserves_previous_install_or_skips_only_that_target(self):
+        self.manager("nemo")
+        self.install("--file-manager", "dolphin")
+        original = self.launcher.read_bytes(), self.entry.read_bytes()
+        with (patch.object(install, "probe_factory", return_value="sandbox blocked launch"),
+              redirect_stderr(io.StringIO()) as errors):
+            with self.assertRaisesRegex(ValueError, "left unchanged"):
+                install.configure(targets=desktop.select([], []))
+            self.assertIn("Skipping Nemo", errors.getvalue())
+            self.assertEqual(original, (self.launcher.read_bytes(), self.entry.read_bytes()))
+            self.manager("thunar")
+            self.assertEqual(install.configure(targets=desktop.select([], [])), {"thunar"})
+        self.assertNotIn("--desktop nemo", self.command())
+        self.assertIn("--desktop thunar", self.command())
+
+    def test_factory_probe_missing_or_timed_out(self):
+        program = install.launcher_bytes()
+        for result, message in ((subprocess.CompletedProcess([], 2), "unavailable"),
+                                (subprocess.CompletedProcess([], 1), "sandbox"),
+                                (subprocess.TimeoutExpired([], 15), "timed out")):
+            with patch.object(subprocess, "run", side_effect=[result]):
+                self.assertIn(message, install.probe_factory("nemo", self.launcher, program))
+            self.assertEqual(list(self.launcher.parent.iterdir()), [])
+
+    def test_cinnamon_native_factory_call(self):
+        from tools import probe_factory
+
+        with patch.object(probe_factory.ctypes, "CDLL") as load:
+            api = load.return_value
+            api.gnome_desktop_thumbnail_factory_new.return_value = 123
+            self.assertTrue(probe_factory.generate("nemo", self.source, "application/x-rvz"))
+            load.assert_called_once_with("libcinnamon-desktop.so.4")
+            api.gnome_desktop_thumbnail_factory_generate_thumbnail.assert_called_once_with(
+                123, self.source.as_uri().encode(), b"application/x-rvz",
+            )

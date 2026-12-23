@@ -35,6 +35,7 @@ ISO_TYPES = (
     "application/x-iso9660-image",
     COMPRESSED_ISO,
 )
+FACTORY_PROBE = PACKAGE.parent / "tools/probe_factory.py"
 MAX_INSTALL_SIZE = 8 * 1024 * 1024
 
 
@@ -131,11 +132,12 @@ def mime_types(excluded: frozenset[str], generic_iso: bool) -> list[str]:
 def descriptor_bytes(
     launcher: Path, *, targets: frozenset[str] = frozenset({"dolphin"}),
     excluded: frozenset[str] = frozenset(), generic_iso: bool = True, offline: bool = False,
+    probe_mime: str | None = None,
 ) -> bytes:
     if not targets or not targets.issubset(desktop.MANAGERS):
         raise ValueError("Invalid file manager selection")
     path = desktop.executable(launcher, targets)
-    types = mime_types(excluded, generic_iso)
+    types = [probe_mime] if probe_mime else mime_types(excluded, generic_iso)
     # Pass only fixed options, in a stable order. Shared types also need a
     # post-identification check before loading artwork or using the network.
     flags = "".join(f" --no-{name}" for name in previews.EXCLUSIONS if name in excluded)
@@ -150,6 +152,59 @@ def descriptor_bytes(
         f'MimeType={";".join(types)};\n'
     )
     return managed((content + desktop.entry_options(targets)).encode())
+
+
+def probe_factory(manager: str, launcher: Path, program: bytes) -> str | None:
+    """Ask the installed desktop library to render a private synthetic sample offline."""
+    from PIL import Image
+
+    launcher.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=launcher.parent) as tmp:
+        root = Path(tmp)
+        app = root / NAME
+        app.write_bytes(program)
+        app.chmod(0o700)
+        data = root / "data"
+        art = data / NAME / "artwork/wii/TSTP01.png"
+        art.parent.mkdir(parents=True)
+        Image.new("RGB", (48, 64), "blue").save(art)
+        source = root / "Synthetic disc.iso"
+        source.write_bytes(b"TSTP01".ljust(24, b"\0") + bytes.fromhex("5d1c9ea3") + bytes(100))
+        # A unique MIME ensures no other installed helper receives the request.
+        mime = "application/x-alt-rom-thumbnailer-probe-" + root.name
+        entry = data / "thumbnailers" / f"{NAME}.thumbnailer"
+        entry.parent.mkdir()
+        entry.write_bytes(descriptor_bytes(app, targets=frozenset({manager}), offline=True, probe_mime=mime))
+        env = dict(os.environ, XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(root / "config"),
+                   XDG_CACHE_HOME=str(root / "cache"), GSETTINGS_BACKEND="memory")
+        try:
+            result = subprocess.run(
+                [sys.executable, "-I", FACTORY_PROBE, manager, source, mime],
+                cwd=root, env=env, timeout=15, capture_output=True,
+            )
+        except subprocess.TimeoutExpired:
+            return "the native thumbnail factory timed out"
+        if result.returncode == 2:
+            return "the native desktop library or required API is unavailable"
+        if result.returncode:
+            return "the offline factory test failed. A thumbnail sandbox may block user-local programs"
+    return None
+
+
+def compatible_targets(targets: frozenset[str], launcher: Path, program: bytes) -> frozenset[str]:
+    enabled = set(targets)
+    for name in sorted(targets):
+        manager = desktop.MANAGERS[name]
+        if manager.probe_factory:
+            reason = probe_factory(name, launcher, program)
+            if reason:
+                print(f"Skipping {manager.label} because {reason}. See docs/file-managers.md.", file=sys.stderr)
+                enabled.remove(name)
+            else:
+                print(f"{manager.label} passed the native offline thumbnail test.")
+    if not enabled:
+        raise ValueError("No compatible target remains. Existing installation left unchanged.")
+    return frozenset(enabled)
 
 
 def change(path: Path, old: bytes | None, new: bytes | None, executable: bool, *, verify: bool = False) -> None:
@@ -182,7 +237,7 @@ def configure(
     uninstall: bool = False, *, targets: frozenset[str] = frozenset({"dolphin"}),
     excluded: frozenset[str] = frozenset(),
     generic_iso: bool = True, offline: bool = False,
-) -> None:
+) -> frozenset[str]:
     home = Path.home()
     data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
     if not home.is_absolute() or not data.is_absolute():
@@ -194,10 +249,12 @@ def configure(
         first = (entry, old_entry, None, False)
         second = (launcher, old_launcher, None, True)
     else:
+        program = launcher_bytes()
+        targets = compatible_targets(targets, launcher, program)
         descriptor = descriptor_bytes(
             launcher, targets=targets, excluded=excluded, generic_iso=generic_iso, offline=offline,
         )
-        first = (launcher, old_launcher, launcher_bytes(), True)
+        first = (launcher, old_launcher, program, True)
         second = (entry, old_entry, descriptor, False)
 
     # Publish the entry last and remove it first. Restore the first file on error.
@@ -208,6 +265,7 @@ def configure(
         path, old, new, executable = first
         change(path, new, old, executable)
         raise
+    return frozenset() if uninstall else targets
 
 
 def main() -> None:
@@ -234,7 +292,7 @@ def main() -> None:
         parser.error("Python 3.11 or newer is required")
     try:
         targets = frozenset() if args.uninstall else desktop.select(args.file_manager, args.skip)
-        configure(
+        targets = configure(
             args.uninstall, targets=targets, excluded=frozenset(args.excluded),
             generic_iso=not args.no_generic_iso, offline=args.offline,
         )
@@ -247,6 +305,8 @@ def main() -> None:
     print("Other applications can also discover the shared XDG entry. See docs/file-managers.md.")
     if "dolphin" in targets:
         print("Check Interface → Previews in Dolphin settings.")
+    if "nemo" in targets:
+        print("Check Nemo's preview size limit before opening multi-gigabyte discs.")
     if "thunar" in targets:
         print("Thunar requires Tumbler with its DesktopThumbnailer plugin.")
     if not args.no_generic_iso and "iso" not in args.excluded:
