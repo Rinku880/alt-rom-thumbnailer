@@ -16,6 +16,7 @@ class Manager:
 
 MANAGERS = {
     "dolphin": Manager("KDE Dolphin", ("dolphin", "dolphin6"), r".+\.png"),
+    "cosmic": Manager("COSMIC Files", ("cosmic-files",), r"cosmic-files-[A-Za-z0-9]{6,32}"),
     "thunar": Manager("Thunar", ("thunar", "Thunar"), r"tumbler-[A-Za-z0-9]{6}\.png"),
 }
 
@@ -42,6 +43,18 @@ def select(requested: list[str], skip: list[str]) -> frozenset[str]:
         raise ValueError("No file manager selected. Check PATH or use --file-manager. "
                          "Use --uninstall to remove a previous installation.")
     return frozenset(selected)
+
+
+def executable(path: Path, targets: frozenset[str]) -> str:
+    """COSMIC reads argv[0] literally. KIO and GLib expand percent escapes."""
+    value = str(path)
+    if not value.isprintable() or '"' in value or "\\" in value:
+        raise ValueError("Unsupported character in thumbnailer executable path")
+    if "cosmic" in targets:
+        if "%" in value and len(targets) > 1:
+            raise ValueError("COSMIC and other targets need a shared launcher path without %")
+        return value
+    return value.replace("%", "%%")
 
 
 def entry_options(targets: frozenset[str]) -> str:
