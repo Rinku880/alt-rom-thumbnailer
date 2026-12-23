@@ -198,8 +198,11 @@ def probe_factory(manager: str, launcher: Path, program: bytes) -> str | None:
         entry = data / "thumbnailers" / f"{NAME}.thumbnailer"
         entry.parent.mkdir()
         entry.write_bytes(descriptor_bytes(app, targets=frozenset({manager}), offline=True, probe_mime=mime))
+        # Both factories put the child's launch error in their GLib debug log.
+        # Keep it private. The log can contain user paths and environment values.
         env = dict(os.environ, XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(root / "config"),
-                   XDG_CACHE_HOME=str(root / "cache"), GSETTINGS_BACKEND="memory")
+                   XDG_CACHE_HOME=str(root / "cache"), GSETTINGS_BACKEND="memory",
+                   G_MESSAGES_DEBUG="CinnamonDesktop GnomeDesktop")
         try:
             result = subprocess.run(
                 [sys.executable, "-I", FACTORY_PROBE, manager, source, mime],
@@ -210,7 +213,13 @@ def probe_factory(manager: str, launcher: Path, program: bytes) -> str | None:
         if result.returncode == 2:
             return "the native desktop library or required API is unavailable"
         if result.returncode:
-            return "the offline factory test failed. A thumbnail sandbox may block user-local programs"
+            # Seeing bwrap in the command alone does not establish a launch failure.
+            failed_exec = b"bwrap: execvp " + os.fsencode(app) + b": "
+            for log in (result.stdout, result.stderr):
+                if log and failed_exec in log:
+                    return ("Bubblewrap could not start the user-local thumbnailer. "
+                            "Automatic previews are unavailable in this sandbox")
+            return "the desktop could not generate the offline test image. The cause is unknown"
     return None
 
 
@@ -226,7 +235,7 @@ def compatible_targets(targets: frozenset[str], launcher: Path, program: bytes) 
             else:
                 print(f"{manager.label} passed the native offline thumbnail test.")
     if not enabled:
-        raise ValueError("No compatible target remains. Existing installation left unchanged.")
+        raise ValueError("No selected file manager passed the compatibility check. Existing installation left unchanged.")
     return frozenset(enabled)
 
 

@@ -2,7 +2,7 @@
 
 On-demand file previews for Wii and GameCube disc images. The helper reads the disc header, identifies the game and writes a PNG. It exits after each request. No ROM Properties installation, background service or administrator access is required.
 
-**[v0.3.0](docs/releases/v0.3.0.md) adds file manager detection.** The installer detects Dolphin, Thunar, COSMIC Files, Nemo and Nautilus. **Stock sandboxed Nautilus and some Nemo builds cannot run this user-local helper.** The installer checks their native thumbnail factories before enabling them. Only Dolphin has user reports from Bazzite so far.
+**[v0.3.0](docs/releases/v0.3.0.md) adds file manager detection.** The installer detects Dolphin, Thunar, COSMIC Files, Nemo and Nautilus. **Stock sandboxed Nautilus and some Nemo builds cannot run this user-local helper.** The installer checks their native thumbnail factories before enabling them. Thunar and COSMIC Files displayed the offline test covers in Distrobox on Bazzite. Bubblewrap blocked both Nemo and Nautilus in the same environment.
 
 - [File manager setup and competing thumbnailers](docs/file-managers.md)
 - [Private Distrobox tests with synthetic discs](docs/desktop-testing.md)

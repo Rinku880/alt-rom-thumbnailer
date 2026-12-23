@@ -1,5 +1,7 @@
 """Run the Distrobox preparation and a private bus without a graphical session."""
 
+from contextlib import redirect_stderr
+import io
 import os
 from pathlib import Path
 import shutil
@@ -7,10 +9,22 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 
 from tools import desktop_test
+
+
+class DesktopTestMessages(unittest.TestCase):
+    def test_failed_setup_does_not_dump_the_subprocess_command(self):
+        failure = subprocess.CalledProcessError(1, ["python3", "/private/path/install.py"])
+        with (patch.object(sys, "argv", ["desktop_test", "nautilus", "--prepare-only"]),
+              patch.object(desktop_test, "prepare", side_effect=failure),
+              redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as stopped):
+            desktop_test.main()
+        self.assertEqual(stopped.exception.code, 1)
+        self.assertEqual(errors.getvalue(), "Desktop test stopped before opening Nautilus.\n")
 
 
 @unittest.skipUnless(all(shutil.which(name) for name in ("update-mime-database", "gio")),

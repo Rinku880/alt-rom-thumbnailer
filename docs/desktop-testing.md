@@ -41,6 +41,10 @@ Each command installs the selected target offline in its test home, adds both fa
 3. Close the test window. Repeat the command to get a new path and cache. Avoid killing processes from the host session. Never clear your entire thumbnail cache for a test.
 4. After the synthetic check, verify local size limits with your own large files if desired. The test uses tiny prefixes and local art. It cannot verify network availability, a full-size file limit or a real disc dump.
 
+## When the test stops before opening a window
+
+A [Bubblewrap launch failure](file-managers.md#bubblewrap-launch-failures) means the selected manager cannot start the helper in its sandbox. Record that result for the tested build. An unknown cause means the desktop returned no preview without a recognized launch error. A timeout or unavailable library has its own message. No GUI result can be inferred from these failures.
+
 ## Inspect the test environment
 
 Add `--prepare-only` for the offline setup without a GUI. Use `--shell` to open an interactive Bash shell on the private bus instead. For example, start with `python3 -m tools.desktop_test thunar --shell`. **Only run the following in the shell marked `(preview test)`**. Confirm that HOME matches the test directory printed by the runner.
