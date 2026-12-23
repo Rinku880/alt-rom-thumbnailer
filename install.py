@@ -305,6 +305,8 @@ def main() -> None:
     print("Other applications can also discover the shared XDG entry. See docs/file-managers.md.")
     if "dolphin" in targets:
         print("Check Interface → Previews in Dolphin settings.")
+    if "nautilus" in targets:
+        print("Check Nautilus preview preferences. Normal sandboxed GNOME builds cannot run this helper.")
     if "nemo" in targets:
         print("Check Nemo's preview size limit before opening multi-gigabyte discs.")
     if "thunar" in targets:
