@@ -25,12 +25,17 @@ class InstallerTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name)
+        # Keep legacy Dolphin cases independent of the test machine.
+        self.bin = self.base / "bin"
+        self.bin.mkdir()
+        (self.bin / "dolphin").touch(mode=0o700)
         self.home = self.base / "Alex 100%"
         self.data = self.base / "XDG share"
         self.launcher = self.home / ".local/bin/alt-rom-thumbnailer"
         self.entry = self.data / "thumbnailers/alt-rom-thumbnailer.thumbnailer"
         self.enterContext(patch.dict(
             os.environ,
+            PATH=str(self.bin),
             HOME=str(self.home),
             XDG_DATA_HOME=str(self.data),
             XDG_CONFIG_HOME=str(self.home / ".config"),
@@ -75,12 +80,12 @@ class InstallerTests(unittest.TestCase):
         for mime in ("x-nintendo-disc-container", "x-wii-rom", "x-gamecube-rom",
                      "x-gcz-image", "x-wia", "x-wbfs", "x-ciso", "x-wbi", "x-wdf"):
             self.assertIn(f"application/{mime}", types)
-        self.assertEqual(entry["Exec"], f'"{str(self.launcher).replace("%", "%%")}" thumbnail %i %o %s')
+        self.assertEqual(entry["Exec"], f'"{str(self.launcher).replace("%", "%%")}" thumbnail --desktop dolphin %i %o %s')
 
         args = ['/games/It\'s "a game" $(echo test).rvz', "/tmp/preview file.png", "256"]
         command = self.expand(entry["Exec"], *args)
         result = subprocess.run(command, cwd=self.base, capture_output=True, check=True, timeout=10)
-        self.assertEqual(json.loads(result.stdout), [1, "thumbnail", *args])
+        self.assertEqual(json.loads(result.stdout), [1, "thumbnail", "--desktop", "dolphin", *args])
 
     def run_installer(self, *args, status=0):
         result = subprocess.run([sys.executable, install.__file__, *args], cwd=self.base,
